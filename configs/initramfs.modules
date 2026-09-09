@@ -1,0 +1,7 @@
+# Added to /usr/share/initramfs-tools/modules.d by the kernel package.
+# VirtIO block/SCSI/console are built into the kernel; these are the optional
+# runtime modules needed by the target QEMU/libvirt guests.
+vmw_vsock_virtio_transport
+vmw_vsock_virtio_transport_common
+vsock_loopback
+vsock_diag

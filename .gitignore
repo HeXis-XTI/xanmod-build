@@ -1,0 +1,9 @@
+*.deb
+*.changes
+*.buildinfo
+public/
+out/
+build/
+.kernel/
+__pycache__/
+*.pyc
