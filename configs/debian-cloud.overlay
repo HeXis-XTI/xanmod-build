@@ -1,0 +1,16 @@
+## Overrides applied on top of the Debian cloud-amd64 flavour.
+##
+## The base configuration comes from Debian and is maintained upstream; see
+## scripts/debian-cloud-config.py.  Only build-specific changes belong here.
+
+# The guests are 64-bit only, so there is no reason to carry the 32-bit
+# emulation layer.
+# CONFIG_IA32_EMULATION is not set
+
+# The build targets do not need CPU vulnerability mitigations.
+# CONFIG_CPU_MITIGATIONS is not set
+
+# Debian builds this flavour with debug information.  The targets have little
+# disk space and the artefacts are not debugged in place, so drop it and the
+# BTF data that depends on it.
+CONFIG_DEBUG_INFO_NONE=y

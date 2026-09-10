@@ -57,8 +57,10 @@ mkdir -p "$build_dir" "$work_dir" "$artifacts_dir"
 date_stamp=$(date -u +%Y%m%d)
 build_sha=$(git -C "$root_dir" rev-parse --short=7 HEAD 2>/dev/null || echo local)
 kernel_version="7.2.3-xanmod1"
+kernel_upstream="${kernel_version%%-*}"
 package_version="${kernel_version}-${variant}-1~${date_stamp}+${build_sha}"
 local_version="-$variant"
+config_provenance="$work_dir/debian-cloud-config-$variant.provenance"
 
 # Keep the kernel's no-SIMD policy after the Intel architecture flag.  The
 # architecture flag still controls instruction selection/scheduling.
@@ -72,18 +74,27 @@ no_simd="-mno-sse -mno-ssse3 -mno-sse4.1 -mno-sse4.2 -mno-sse4a -mno-sse2 -mno-m
 # linker option, so icx may report it as unused for some compile-only rules;
 # Kbuild turns that warning into an error.
 compiler_flags="$arch_flag ${tune_flag:+$tune_flag }-diag-disable=10430 -Wno-overriding-option -no-intel-lib=libirc -Wno-unused-command-line-argument $no_simd"
-# The icx command-line driver rejects -mfunction-return=thunk-extern, but its
-# bundled LLVM frontend implements it when the option is passed through
-# -Xclang.  Kconfig checks only the driver exit status and therefore enables
-# MITIGATION_RETHUNK anyway; pass the frontend spelling explicitly so the
-# configured mitigation is real instead of only preventing objtool warnings.
-compiler_output_flags="$compiler_flags -Xclang -mfunction-return=thunk-extern"
+compiler_output_flags="$compiler_flags"
 
-echo "==> Preparing configuration for $variant"
-python3 "$root_dir/scripts/slim-config.py" \
-    --base "$kernel_src/CONFIGS/x86_64/config" \
-    --fragment "$root_dir/configs/qemu-guest.config" \
-    --output "$build_dir/.config"
+echo "==> Composing the Debian cloud configuration for $variant"
+python3 "$root_dir/scripts/debian-cloud-config.py" \
+    --kernel-version "$kernel_upstream" \
+    --suite experimental \
+    --flavour cloud-amd64 \
+    --overlay "$root_dir/configs/debian-cloud.overlay" \
+    --output "$build_dir/.config" \
+    --provenance "$config_provenance" \
+    --build-salt "$package_version"
+
+# The icx driver drops -mfunction-return=thunk-extern, but its bundled LLVM
+# frontend implements it when the option is passed through -Xclang.  Kbuild
+# only strips that flag from the vDSO objects while the configuration enables
+# CONFIG_MITIGATION_RETHUNK, so pass the frontend spelling exactly when the
+# configuration asks for return thunks.  Forcing it unconditionally makes the
+# vDSO reference a thunk that a mitigation-free configuration never defines.
+if grep -qx 'CONFIG_MITIGATION_RETHUNK=y' "$build_dir/.config"; then
+    compiler_output_flags="$compiler_output_flags -Xclang -mfunction-return=thunk-extern"
+fi
 
 make_args=(
     ARCH=x86_64
@@ -107,6 +118,34 @@ make_kernel() {
 }
 
 make_kernel olddefconfig
+
+echo "==> Checking configuration invariants"
+config="$build_dir/.config"
+check_config() {
+    if ! grep -qxF "$2" "$config"; then
+        echo "error: $1: expected '$2' in $config" >&2
+        exit 1
+    fi
+}
+check_absent() {
+    if grep -qE "^CONFIG_$2=" "$config"; then
+        echo "error: $1: CONFIG_$2 is enabled in $config" >&2
+        exit 1
+    fi
+}
+check_config "KVM guest support" 'CONFIG_KVM_GUEST=y'
+check_config "NVMe root disks" 'CONFIG_BLK_DEV_NVME=y'
+check_config "virtio PCI transport" 'CONFIG_VIRTIO_PCI=y'
+check_config "virtio block driver" 'CONFIG_VIRTIO_BLK=m'
+check_config "virtio network driver" 'CONFIG_VIRTIO_NET=m'
+check_config "Btrfs root filesystem" 'CONFIG_BTRFS_FS=m'
+check_config "xz-compressed modules" 'CONFIG_MODULE_COMPRESS_XZ=y'
+check_config "no 32-bit emulation" '# CONFIG_IA32_EMULATION is not set'
+check_config "no CPU mitigations" '# CONFIG_CPU_MITIGATIONS is not set'
+check_config "no debug information" 'CONFIG_DEBUG_INFO_NONE=y'
+check_absent "no debug information" DEBUG_INFO
+check_absent "no BTF data" DEBUG_INFO_BTF
+
 make_kernel prepare
 kernel_release=$(make_kernel -s kernelrelease)
 echo "==> Kernel release: $kernel_release"
@@ -227,5 +266,6 @@ fi
     echo "initrd_compression=zstd"
     echo "module_count=$(find /lib/modules/$kernel_release -type f -name '*.ko*' | wc -l)"
 } > "$artifacts_dir/manifest-$variant.txt"
+cat "$config_provenance" >> "$artifacts_dir/manifest-$variant.txt"
 
 echo "==> Built $out_deb"

@@ -15,11 +15,37 @@ signed apt repository through GitHub Pages.
 The first release does not build `zen2`; its AMD compiler workaround is intentionally
 deferred.
 
+## Kernel configuration
+
+The configuration is maintained by Debian, not by this repository.
+`scripts/debian-cloud-config.py` resolves the Debian kernel source version whose
+upstream part matches `KERNEL_TAG` from the source index of the suite, verifies
+the checksum the index publishes for that package, reads the fragment list of
+the `cloud-amd64` flavour out of `debian/rules.gen`, and merges the fragments
+with Debian's own `debian/bin/kconfig.py`.  `configs/debian-cloud.overlay` holds
+the few changes that are specific to this build: no 32-bit emulation, no CPU
+mitigations, and no debug information, since the targets have little disk
+space.
+
+None of the composition is hard-coded here.  The fragment list comes from the
+source package, and the merge tool ships with the fragments it consumes, so a
+new Debian packaging layout arrives with the next `KERNEL_TAG` bump instead of
+silently changing what we build.  If the resolver finds no source version for
+our kernel or no fragment list for the flavour, the build stops and needs a
+human.
+
+`scripts/build-variant.sh` also asserts the resulting configuration, so a
+silent change of the base cannot drop guest support, the Btrfs root filesystem
+or the storage drivers.  Every build records what it used in
+`manifest-<variant>.txt` (`debian_source_version`, `debian_source_sha256`,
+`overlay_sha256`, ...).
+
 ## Workflow
 
 Push a `v*` tag or run `workflow_dispatch` in GitHub. The workflow fetches the
 pinned XanMod tag `7.2.3-xanmod1`, applies the local Kbuild transformation, builds
-all three variants, and deploys the apt repository to GitHub Pages.
+the configuration for each variant from the Debian sources, builds all three
+variants, and deploys the apt repository to GitHub Pages.
 
 The `scripts/prepare-kernel.sh` step replaces the conditional clang include in the
 upstream `Makefile` with an unconditional `include scripts/Makefile.clang`. It is a
