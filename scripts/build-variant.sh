@@ -198,11 +198,16 @@ run_root install -m 0644 "$build_dir/.config" \
     "/lib/modules/$kernel_release/config-$kernel_release"
 run_root mkinitramfs -c zstd -o "$work_dir/initrd.img-$kernel_release" "$kernel_release"
 
-# New initramfs-tools versions write a multi-part image: an uncompressed
-# early cpio archive followed by a zstd-compressed main archive.  Verify the
-# complete structure with 3cpio instead of asking zstd to decompress the
-# whole file.
-if ! 3cpio --examine "$work_dir/initrd.img-$kernel_release" | grep -q 'zstd'; then
+# Newer initramfs-tools versions write a multi-part image (an uncompressed
+# early cpio archive followed by a zstd-compressed main archive); older ones
+# compress the whole file.  zstd(1) cannot decompress the multi-part form as a
+# single stream and 3cpio(1) does not exist on Ubuntu 24.04, so check for the
+# zstd frame magic instead of unpacking the image.
+if ! python3 -c '
+import sys
+with open(sys.argv[1], "rb") as image:
+    sys.exit(0 if b"\x28\xb5\x2f\xfd" in image.read() else 1)
+' "$work_dir/initrd.img-$kernel_release"; then
     echo "error: generated initramfs does not contain a zstd archive" >&2
     exit 1
 fi
