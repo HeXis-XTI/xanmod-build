@@ -34,6 +34,18 @@ pool_dir="$repo_root/pool/main/l/linux-xanmod"
 mkdir -p "$binary_dir" "$pool_dir"
 find "$packages_dir" -maxdepth 1 -type f -name '*.deb' -exec cp {} "$pool_dir/" \;
 
+# Keep the build manifest next to the packages it describes, so the published
+# repository records which Debian source produced each configuration.
+shopt -s nullglob
+manifests=("$packages_dir"/manifest-*.txt)
+shopt -u nullglob
+if (( ${#manifests[@]} == 0 )); then
+    echo "error: no manifest-*.txt found in $packages_dir" >&2
+    exit 1
+fi
+mkdir -p "$repo_root/manifests"
+cp "${manifests[@]}" "$repo_root/manifests/"
+
 (
     cd "$repo_root"
     apt-ftparchive packages pool/main/l/linux-xanmod > "$binary_dir/Packages"

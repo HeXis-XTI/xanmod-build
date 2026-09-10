@@ -38,7 +38,8 @@ human.
 silent change of the base cannot drop guest support, the Btrfs root filesystem
 or the storage drivers.  Every build records what it used in
 `manifest-<variant>.txt` (`debian_source_version`, `debian_source_sha256`,
-`overlay_sha256`, ...).
+`overlay_sha256`, ...), and the published repository keeps those manifests in
+`manifests/` next to the packages they describe.
 
 ## Workflow
 
