@@ -8,9 +8,9 @@ signed apt repository through GitHub Pages.
 
 | Variant | Purpose | Architecture flags |
 |---|---|---|
-| `ivb` | Ivy Bridge guest | `-xIVYBRIDGE` |
-| `csl` | Cascade Lake guest | `-xCASCADELAKE` |
-| `srf` | Sierra Forest scheduling on Ivy Bridge ISA | `-xIVYBRIDGE -mtune=sierraforest` |
+| `ivb` | Ivy Bridge guest | `-xIVYBRIDGE -mtune=ivybridge` |
+| `csl` | Cascade Lake guest | `-xCASCADELAKE -mtune=cascadelake` |
+| `srf-ivb` | Sierra Forest scheduling on Ivy Bridge ISA | `-xIVYBRIDGE -mtune=sierraforest` |
 
 The first release does not build `zen2`; its AMD compiler workaround is intentionally
 deferred.
@@ -78,7 +78,8 @@ that lives in `scripts/icx-clang.py`, which is used as `CC`. It
 
 The workflow matrix holds the two flags per variant: `arch` becomes
 `XANMOD_CC_ARCH` (`-xIVYBRIDGE`, `-xCASCADELAKE`, or `-march=znver2`) and `tune`
-becomes `XANMOD_CC_TUNE` (`-mtune=sierraforest`).
+becomes `XANMOD_CC_TUNE` (`-mtune=ivybridge`, `-mtune=cascadelake` or
+`-mtune=sierraforest`); every variant sets both.
 
 ## Client setup
 
@@ -109,7 +110,8 @@ dependencies. Then run:
 ```sh
 git clone --depth 1 --branch 7.2.3-xanmod1 \
   https://gitlab.com/xanmod/linux.git /tmp/xanmod-kernel
-XANMOD_CC_ARCH=-xIVYBRIDGE bash scripts/build-variant.sh \
+XANMOD_CC_ARCH=-xIVYBRIDGE XANMOD_CC_TUNE=-mtune=ivybridge \
+  bash scripts/build-variant.sh \
   --kernel /tmp/xanmod-kernel \
   --variant ivb \
   --artifacts ./out

@@ -7,9 +7,9 @@ usage() {
     cat >&2 <<'EOF'
 usage: build-variant.sh --kernel DIR --variant NAME --artifacts DIR [--build-root DIR]
 
-The instruction set is taken from the environment:
+The instruction set is taken from the environment, and both settings are required:
     XANMOD_CC_ARCH   replaces the -march= value of the kernel build (-xIVYBRIDGE)
-    XANMOD_CC_TUNE   appended to every compiler invocation (-mtune=sierraforest)
+    XANMOD_CC_TUNE   replaces the kernel's own -mtune options (-mtune=sierraforest)
 EOF
 }
 
@@ -35,12 +35,17 @@ if [[ -z "$kernel_src" || -z "$variant" || -z "$artifacts_dir" ]]; then
 fi
 
 case "$variant" in
-    ivb|csl|srf) ;;
+    ivb|csl|srf-ivb) ;;
     *) echo "error: unsupported variant '$variant' for this release" >&2; exit 2 ;;
 esac
 
 if [[ -z "${XANMOD_CC_ARCH:-}" ]]; then
     echo "error: XANMOD_CC_ARCH is required (for example -xIVYBRIDGE)" >&2
+    exit 2
+fi
+
+if [[ -z "${XANMOD_CC_TUNE:-}" ]]; then
+    echo "error: XANMOD_CC_TUNE is required (for example -mtune=ivybridge)" >&2
     exit 2
 fi
 

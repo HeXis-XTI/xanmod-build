@@ -25,11 +25,11 @@ jobs:
         include:
           - variant: ivb
             arch: "-xIVYBRIDGE"
-            tune: ""
+            tune: "-mtune=ivybridge"
           - variant: csl
             arch: "-xCASCADELAKE"
-            tune: ""
-          - variant: srf
+            tune: "-mtune=cascadelake"
+          - variant: srf-ivb
             arch: "-xIVYBRIDGE"
             tune: "-mtune=sierraforest"
     env:
