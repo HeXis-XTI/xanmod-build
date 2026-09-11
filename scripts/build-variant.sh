@@ -122,8 +122,12 @@ check_config "virtio PCI transport" 'CONFIG_VIRTIO_PCI=y'
 check_config "virtio block driver" 'CONFIG_VIRTIO_BLK=m'
 check_config "virtio network driver" 'CONFIG_VIRTIO_NET=m'
 check_config "Btrfs root filesystem" 'CONFIG_BTRFS_FS=m'
+check_config "ThinLTO" 'CONFIG_LTO_CLANG_THIN=y'
+check_config "xz initramfs support" 'CONFIG_RD_XZ=y'
 check_config "xz-compressed modules" 'CONFIG_MODULE_COMPRESS_XZ=y'
+check_config "all modules compressed" 'CONFIG_MODULE_COMPRESS_ALL=y'
 check_config "no 32-bit emulation" '# CONFIG_IA32_EMULATION is not set'
+check_config "no 16-bit segments" '# CONFIG_X86_16BIT is not set'
 check_config "no CPU mitigations" '# CONFIG_CPU_MITIGATIONS is not set'
 check_config "no debug information" 'CONFIG_DEBUG_INFO_NONE=y'
 check_absent "no debug information" DEBUG_INFO
@@ -166,7 +170,7 @@ run_make_kernel() {
     fi
 }
 
-echo "==> Installing modules and generating zstd initramfs"
+echo "==> Installing modules and generating xz initramfs"
 run_make_kernel \
     INSTALL_MOD_PATH=/ INSTALL_MOD_STRIP=1 modules_install
 run_root mkdir -p /etc/initramfs-tools/conf.d
@@ -174,24 +178,40 @@ run_root cp "$root_dir/configs/initramfs.conf" /etc/initramfs-tools/conf.d/xanmo
 run_root mkdir -p /usr/share/initramfs-tools/modules.d
 run_root cp "$root_dir/configs/initramfs.modules" \
     /usr/share/initramfs-tools/modules.d/xanmod
-# mkinitramfs checks the kernel config to decide whether CONFIG_RD_ZSTD is
+# mkinitramfs checks the kernel config to decide whether CONFIG_RD_XZ is
 # available.  modules_install does not place it on the host, so copy the
 # build config to the module directory before generating the initramfs.
 run_root install -m 0644 "$build_dir/.config" \
     "/lib/modules/$kernel_release/config-$kernel_release"
-run_root mkinitramfs -c zstd -o "$work_dir/initrd.img-$kernel_release" "$kernel_release"
+run_root mkinitramfs -c xz -o "$work_dir/initrd.img-$kernel_release" "$kernel_release"
 
-# Newer initramfs-tools versions write a multi-part image (an uncompressed
-# early cpio archive followed by a zstd-compressed main archive); older ones
-# compress the whole file.  zstd(1) cannot decompress the multi-part form as a
-# single stream and 3cpio(1) does not exist on Ubuntu 24.04, so check for the
-# zstd frame magic instead of unpacking the image.
-if ! python3 -c '
+# initramfs-tools 0.142 on Ubuntu 24.04 compresses the whole image, newer
+# versions write a multi-part image (uncompressed early cpio archives followed
+# by a compressed main archive), so the image cannot be decompressed as one
+# stream without parsing it.  It also carries the xz-compressed modules, whose
+# own streams contain the same magic bytes as the main archive, so look for an
+# xz stream that really decompresses to a cpio archive.
+if ! python3 - "$work_dir/initrd.img-$kernel_release" <<'PY'; then
+import lzma
 import sys
-with open(sys.argv[1], "rb") as image:
-    sys.exit(0 if b"\x28\xb5\x2f\xfd" in image.read() else 1)
-' "$work_dir/initrd.img-$kernel_release"; then
-    echo "error: generated initramfs does not contain a zstd archive" >&2
+
+CPIO = b"070701"
+MAGIC = b"\xfd7zXZ\x00"
+
+data = open(sys.argv[1], "rb").read()
+offset = data.find(MAGIC)
+while offset >= 0:
+    decompressor = lzma.LZMADecompressor()
+    try:
+        head = decompressor.decompress(data[offset:], max_length=len(CPIO))
+    except lzma.LZMAError:
+        head = b""
+    if head == CPIO:
+        sys.exit(0)
+    offset = data.find(MAGIC, offset + 1)
+sys.exit(1)
+PY
+    echo "error: generated initramfs has no xz-compressed cpio archive" >&2
     exit 1
 fi
 
@@ -222,7 +242,7 @@ cat > "$stage_dir/root/DEBIAN/postinst" <<EOF
 #!/bin/sh
 set -e
 export DEB_MAINT_PARAMS="\$*"
-# The initramfs in this package is already zstd-compressed and built for this
+# The initramfs in this package is already xz-compressed and built for this
 # exact kernel; suppress rebuilds performed by the host's initramfs-tools hook.
 export INITRD=No
 for dir in /etc/kernel/postinst.d /usr/share/kernel/postinst.d; do
@@ -252,7 +272,7 @@ fi
     echo "compiler_arch=${XANMOD_CC_ARCH:-}"
     echo "compiler_tune=${XANMOD_CC_TUNE:-}"
     echo "initrd_size=$(stat -c %s "$work_dir/initrd.img-$kernel_release")"
-    echo "initrd_compression=zstd"
+    echo "initrd_compression=xz"
     echo "module_count=$(find /lib/modules/$kernel_release -type f -name '*.ko*' | wc -l)"
 } > "$artifacts_dir/manifest-$variant.txt"
 cat "$config_provenance" >> "$artifacts_dir/manifest-$variant.txt"

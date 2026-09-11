@@ -23,9 +23,11 @@ upstream part matches `KERNEL_TAG` from the source index of the suite, verifies
 the checksum the index publishes for that package, reads the fragment list of
 the `cloud-amd64` flavour out of `debian/rules.gen`, and merges the fragments
 with Debian's own `debian/bin/kconfig.py`.  `configs/debian-cloud.overlay` holds
-the few changes that are specific to this build: no 32-bit emulation, no CPU
-mitigations, and no debug information, since the targets have little disk
-space.
+the few changes that are specific to this build: no 32-bit emulation and no
+16-bit segments, no CPU mitigations, no debug information (the targets have
+little disk space), ThinLTO, and the compression of both the initramfs and the
+modules, which are pinned to xz so a change of the upstream defaults cannot
+turn compression off or switch the algorithm.
 
 None of the composition is hard-coded here.  The fragment list comes from the
 source package, and the merge tool ships with the fragments it consumes, so a
@@ -36,7 +38,8 @@ human.
 
 `scripts/build-variant.sh` also asserts the resulting configuration, so a
 silent change of the base cannot drop guest support, the Btrfs root filesystem
-or the storage drivers.  Every build records what it used in
+or the storage drivers, disable LTO or change the pinned compression settings.
+Every build records what it used in
 `manifest-<variant>.txt` (`debian_source_version`, `debian_source_sha256`,
 `overlay_sha256`, ...), and the published repository keeps those manifests in
 `manifests/` next to the packages they describe.

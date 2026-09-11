@@ -4,8 +4,12 @@
 ## scripts/debian-cloud-config.py.  Only build-specific changes belong here.
 
 # The guests are 64-bit only, so there is no reason to carry the 32-bit
-# emulation layer.
+# emulation layer or the 16-bit segment support that only 32-bit userspace can
+# use.  The guarantee that the kernel needs no 16- or 32-bit code lives here and
+# not in scripts/icx-clang.py, which replaces the instruction set of every
+# command line.
 # CONFIG_IA32_EMULATION is not set
+# CONFIG_X86_16BIT is not set
 
 # The build targets do not need CPU vulnerability mitigations.
 # CONFIG_CPU_MITIGATIONS is not set
@@ -14,3 +18,16 @@
 # disk space and the artefacts are not debugged in place, so drop it and the
 # BTF data that depends on it.
 CONFIG_DEBUG_INFO_NONE=y
+
+# ThinLTO.  scripts/icx-clang.py turns the -flto=thin that Kbuild then passes
+# into icx's -ipo; the objects stay LLVM bitcode and ld.lld links them through
+# its ThinLTO pipeline.
+CONFIG_LTO_CLANG_THIN=y
+
+# Pin the compression of both payloads.  The initramfs this repository builds
+# is xz-compressed and the modules have to stay compressed on the 1 GB targets;
+# the base comes from Debian and is free to change its defaults, so state both
+# explicitly instead of inheriting whatever it currently uses.
+CONFIG_RD_XZ=y
+CONFIG_MODULE_COMPRESS_XZ=y
+CONFIG_MODULE_COMPRESS_ALL=y
