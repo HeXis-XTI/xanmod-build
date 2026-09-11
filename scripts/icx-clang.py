@@ -14,14 +14,17 @@ this repository:
   kernel passes (``-xIVYBRIDGE``, ``-march=znver2``, ...).  Replacing the flag in
   place keeps the position the kernel chose for it, so its own ``-mno-sse ...``
   policy and its per-file overrides keep working.
-* ``XANMOD_CC_TUNE`` is appended to every invocation.
+* ``XANMOD_CC_TUNE`` is appended to every invocation, after the ``-mtune``
+  options the kernel passes have been removed, so only ours is in effect.
 
 Variants are therefore a workflow matrix entry.  Anything else this build has
-to tell icx about the kernel lives in ``TRANSLATIONS`` and ``COMMON`` below.
-Set ``XANMOD_CC_LOG`` to a path to append every command line to it.
+to tell icx about the kernel lives in ``TRANSLATIONS``, ``ADVANCED_OPT`` and
+``COMMON`` below.  Set ``XANMOD_CC_LOG`` to a path to append every command line
+to it.
 """
 
 import os
+import re
 import subprocess
 import sys
 
@@ -33,6 +36,26 @@ import sys
 TRANSLATIONS = {
     "-mfunction-return=thunk-extern": ("-Xclang", "-mfunction-return=thunk-extern"),
 }
+
+# icx's spelling of clang's LTO option.  With CONFIG_LTO_CLANG_THIN the kernel
+# passes -flto=thin -fsplit-lto-unit, which become -ipo here; the objects stay
+# LLVM bitcode and ld.lld links them through its ThinLTO pipeline.  The
+# -fno-lto the kernel puts in front of them is understood by icx as well.
+LTO_FLAG = "-ipo"
+
+# Optimization level for every command whose effective level is -Os, -O2 or
+# -O3, together with icx's advanced optimization and full loop pipeline.  A
+# command that asks for something else - -O0 for the fault injection tests, for
+# instance - is left untouched, because that choice is deliberate.
+ADVANCED_OPT = (
+    "-O3",
+    "-Xclang",
+    "-fintel-advanced-optim",
+    "-Xclang",
+    "-floopopt-pipeline=full",
+)
+OPT_LEVEL = re.compile(r"^-O(?:[0-9]|s|g|z|fast)?$")
+REWRITABLE_OPT = ("-O2", "-O3", "-Os")
 
 # Needed on every invocation: without -no-intel-lib=libirc, icx lowers
 # memcpy()/memset() to Intel's runtime library, which the kernel does not link
@@ -49,10 +72,6 @@ COMMON = (
 QUERY_FLAGS = (
     "--version", "-dumpversion", "-dumpmachine", "-dumpspecs", "-print-", "-###",
 )
-
-# arch/x86/boot compiles 16-bit code with -march=i386; the variant flags
-# describe a 64-bit target and must not touch it.
-NON_64BIT_FLAGS = ("-m16", "-m32")
 
 
 def find_real_compiler() -> str:
@@ -78,18 +97,48 @@ def report_version(real: str, args: list[str]) -> int:
     return result.returncode
 
 
+def strip_mtune(args: list[str]) -> list[str]:
+    """Drop the kernel's -mtune options, in both the joined and split spelling."""
+    stripped = []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        index += 1
+        if arg == "-mtune":
+            index += 1
+        elif not arg.startswith("-mtune="):
+            stripped.append(arg)
+    return stripped
+
+
+def rewrite_optimization(args: list[str]) -> list[str]:
+    """Raise the effective optimization level to ADVANCED_OPT when it is ours."""
+    level = None
+    for index, arg in enumerate(args):
+        if OPT_LEVEL.match(arg):
+            level = index
+    if level is not None and args[level] in REWRITABLE_OPT:
+        args[level:level + 1] = ADVANCED_OPT
+    return args
+
+
 def customize(args: list[str]) -> list[str]:
     arch = os.environ.get("XANMOD_CC_ARCH", "").split()
-    if any(arg in NON_64BIT_FLAGS for arg in args):
-        arch = []
+    tune = os.environ.get("XANMOD_CC_TUNE", "").split()
+
+    args = rewrite_optimization(strip_mtune(args))
 
     customized = []
     for arg in args:
-        if arch and arg.startswith("-march="):
+        if arg == "-flto" or arg.startswith("-flto="):
+            customized.append(LTO_FLAG)
+        elif arg in TRANSLATIONS:
+            customized.extend(TRANSLATIONS[arg])
+        elif arch and arg.startswith("-march="):
             customized.extend(arch)
         else:
-            customized.extend(TRANSLATIONS.get(arg, (arg,)))
-    customized.extend(os.environ.get("XANMOD_CC_TUNE", "").split())
+            customized.append(arg)
+    customized.extend(tune)
     customized.extend(COMMON)
     return customized
 

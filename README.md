@@ -56,7 +56,15 @@ that lives in `scripts/icx-clang.py`, which is used as `CC`. It
 * replaces the value of the kernel's `-march=` option with `XANMOD_CC_ARCH`,
   keeping the position the kernel chose for it, so the kernel's `-mno-sse ...`
   policy and its per-file overrides keep working;
-* appends `XANMOD_CC_TUNE` to every invocation;
+* removes the `-mtune` options the kernel passes and appends `XANMOD_CC_TUNE`
+  instead, so the variant's scheduling model is the only one in effect;
+* raises every command whose effective optimization level is `-Os`, `-O2` or
+  `-O3` to `-O3` with icx's `-fintel-advanced-optim` and
+  `-floopopt-pipeline=full` (passed through `-Xclang`).  Commands that ask for
+  another level, `-O0` for the fault injection tests for instance, are left
+  alone;
+* translates the `-flto`/`-flto=` options of `CONFIG_LTO_CLANG` into icx's
+  `-ipo`, keeping the objects as LLVM bitcode for `ld.lld`'s ThinLTO pipeline;
 * translates the options icx's driver rejects: it only warns (#10430) and
   compiles without `-mfunction-return=thunk-extern`, so the wrapper hands that
   option to the LLVM frontend as `-Xclang -mfunction-return=thunk-extern` and
