@@ -44,28 +44,33 @@ or the storage drivers.  Every build records what it used in
 ## Workflow
 
 Push a `v*` tag or run `workflow_dispatch` in GitHub. The workflow fetches the
-pinned XanMod tag `7.2.3-xanmod1`, applies the local Kbuild transformation, builds
-the configuration for each variant from the Debian sources, builds all three
-variants, and deploys the apt repository to GitHub Pages.
+pinned XanMod tag `7.2.3-xanmod1`, composes the configuration for each variant
+from the Debian sources, builds all three variants, and deploys the apt
+repository to GitHub Pages. Nothing in the kernel tree is patched.
 
-The `scripts/prepare-kernel.sh` step replaces the conditional clang include in the
-upstream `Makefile` with an unconditional `include scripts/Makefile.clang`. It is a
-deterministic script, not a separate patch file, and fails fast if the upstream
-block changes. It also switches the `lib/test_fortify` build-time log rule from
-`if_changed_dep` to `if_changed`, because icx does not leave the dependency file
-that fixdep expects for that self-test; FORTIFY_SOURCE itself remains enabled.
+Variants differ only in the instruction set they are compiled for, so all of
+that lives in `scripts/icx-clang.py`, which is used as `CC`. It
 
-The compiler flags also pass `-no-intel-lib=libirc`. Without it, icx lowers
-`memcpy()`/`memset()` to its private `_intel_fast_memcpy`/`_intel_fast_memset`
-runtime symbols, which are absent from the kernel and make `modpost` reject the
-modules. Restricting libirc keeps the kernel's own implementations in use.
-The libirc option is driver-level, so some compile-only rules report it as
-unused; `-Wno-unused-command-line-argument` prevents Kbuild's warning-as-error
-setting from turning that diagnostic into a build failure.
-The icx driver rejects `-mfunction-return=thunk-extern`, although its bundled
-LLVM frontend supports it. Since Kconfig only checks the driver exit status,
-the build passes the same switch through `-Xclang` to ensure the configured
-`MITIGATION_RETHUNK` is actually applied.
+* rewrites the first line of `--version` so the kernel Makefile loads
+  `scripts/Makefile.clang`, which icx's own version banner would not trigger;
+* replaces the value of the kernel's `-march=` option with `XANMOD_CC_ARCH`,
+  keeping the position the kernel chose for it, so the kernel's `-mno-sse ...`
+  policy and its per-file overrides keep working;
+* appends `XANMOD_CC_TUNE` to every invocation;
+* translates the options icx's driver rejects: it only warns (#10430) and
+  compiles without `-mfunction-return=thunk-extern`, so the wrapper hands that
+  option to the LLVM frontend as `-Xclang -mfunction-return=thunk-extern` and
+  the configured `MITIGATION_RETHUNK` is real;
+* adds `-no-intel-lib=libirc`. Without it, icx lowers `memcpy()`/`memset()` to
+  its private `_intel_fast_memcpy`/`_intel_fast_memset` runtime symbols, which
+  are absent from the kernel and make `modpost` reject the modules. The libirc
+  option is driver-level, so some compile-only rules report it as unused;
+  `-Wno-unused-command-line-argument` keeps Kbuild's warning-as-error setting
+  from turning that into a build failure.
+
+The workflow matrix holds the two flags per variant: `arch` becomes
+`XANMOD_CC_ARCH` (`-xIVYBRIDGE`, `-xCASCADELAKE`, or `-march=znver2`) and `tune`
+becomes `XANMOD_CC_TUNE` (`-mtune=sierraforest`).
 
 ## Client setup
 
@@ -96,11 +101,8 @@ dependencies. Then run:
 ```sh
 git clone --depth 1 --branch 7.2.3-xanmod1 \
   https://gitlab.com/xanmod/linux.git /tmp/xanmod-kernel
-bash scripts/prepare-kernel.sh /tmp/xanmod-kernel
-bash scripts/build-variant.sh \
+XANMOD_CC_ARCH=-xIVYBRIDGE bash scripts/build-variant.sh \
   --kernel /tmp/xanmod-kernel \
   --variant ivb \
-  --arch -xIVYBRIDGE \
-  --tune '' \
   --artifacts ./out
 ```

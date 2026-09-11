@@ -5,15 +5,16 @@ root_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 usage() {
     cat >&2 <<'EOF'
-usage: build-variant.sh --kernel DIR --variant NAME --arch FLAG \
-                        --tune FLAG --artifacts DIR [--build-root DIR]
+usage: build-variant.sh --kernel DIR --variant NAME --artifacts DIR [--build-root DIR]
+
+The instruction set is taken from the environment:
+    XANMOD_CC_ARCH   replaces the -march= value of the kernel build (-xIVYBRIDGE)
+    XANMOD_CC_TUNE   appended to every compiler invocation (-mtune=sierraforest)
 EOF
 }
 
 kernel_src=""
 variant=""
-arch_flag=""
-tune_flag=""
 artifacts_dir=""
 build_root="${RUNNER_TEMP:-/tmp}/xanmod-qemu"
 
@@ -21,8 +22,6 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --kernel) kernel_src=$2; shift 2 ;;
         --variant) variant=$2; shift 2 ;;
-        --arch) arch_flag=$2; shift 2 ;;
-        --tune) tune_flag=$2; shift 2 ;;
         --artifacts) artifacts_dir=$2; shift 2 ;;
         --build-root) build_root=$2; shift 2 ;;
         -h|--help) usage; exit 0 ;;
@@ -30,7 +29,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-if [[ -z "$kernel_src" || -z "$variant" || -z "$arch_flag" || -z "$artifacts_dir" ]]; then
+if [[ -z "$kernel_src" || -z "$variant" || -z "$artifacts_dir" ]]; then
     usage
     exit 2
 fi
@@ -39,6 +38,11 @@ case "$variant" in
     ivb|csl|srf) ;;
     *) echo "error: unsupported variant '$variant' for this release" >&2; exit 2 ;;
 esac
+
+if [[ -z "${XANMOD_CC_ARCH:-}" ]]; then
+    echo "error: XANMOD_CC_ARCH is required (for example -xIVYBRIDGE)" >&2
+    exit 2
+fi
 
 set +u
 source /opt/intel/oneapi/setvars.sh --include-intel-llvm >/dev/null
@@ -62,20 +66,6 @@ package_version="${kernel_version}-${variant}-1~${date_stamp}+${build_sha}"
 local_version="-$variant"
 config_provenance="$work_dir/debian-cloud-config-$variant.provenance"
 
-# Keep the kernel's no-SIMD policy after the Intel architecture flag.  The
-# architecture flag still controls instruction selection/scheduling.
-# Intel only emits these as warnings, but they would flood the CI log for every
-# compilation unit; disable the two known diagnostics explicitly.
-no_simd="-mno-sse -mno-ssse3 -mno-sse4.1 -mno-sse4.2 -mno-sse4a -mno-sse2 -mno-mmx -mno-3dnow -mno-avx -mno-avx2 -mno-avx512f -mno-avx512vl -mno-avx512bw -mno-avx512cd -mno-avx512dq"
-# Without this switch icx lowers memcpy()/memset() to its private
-# _intel_fast_memcpy/_intel_fast_memset runtime symbols, which are not present
-# in the kernel and make modpost fail.  Restrict libirc so the kernel's own
-# memcpy/memset implementations are used instead.  libirc is a driver-level
-# linker option, so icx may report it as unused for some compile-only rules;
-# Kbuild turns that warning into an error.
-compiler_flags="$arch_flag ${tune_flag:+$tune_flag }-diag-disable=10430 -Wno-overriding-option -no-intel-lib=libirc -Wno-unused-command-line-argument $no_simd"
-compiler_output_flags="$compiler_flags"
-
 echo "==> Composing the Debian cloud configuration for $variant"
 python3 "$root_dir/scripts/debian-cloud-config.py" \
     --kernel-version "$kernel_upstream" \
@@ -86,19 +76,9 @@ python3 "$root_dir/scripts/debian-cloud-config.py" \
     --provenance "$config_provenance" \
     --build-salt "$package_version"
 
-# The icx driver drops -mfunction-return=thunk-extern, but its bundled LLVM
-# frontend implements it when the option is passed through -Xclang.  Kbuild
-# only strips that flag from the vDSO objects while the configuration enables
-# CONFIG_MITIGATION_RETHUNK, so pass the frontend spelling exactly when the
-# configuration asks for return thunks.  Forcing it unconditionally makes the
-# vDSO reference a thunk that a mitigation-free configuration never defines.
-if grep -qx 'CONFIG_MITIGATION_RETHUNK=y' "$build_dir/.config"; then
-    compiler_output_flags="$compiler_output_flags -Xclang -mfunction-return=thunk-extern"
-fi
-
 make_args=(
     ARCH=x86_64
-    CC=icx
+    CC="$root_dir/scripts/icx-clang.py"
     HOSTCC=icx
     HOSTCXX=icx
     LD=ld.lld
@@ -109,8 +89,6 @@ make_args=(
     READELF=readelf
     STRIP=strip
     LOCALVERSION="$local_version"
-    KCFLAGS="$compiler_output_flags"
-    KAFLAGS="$compiler_flags"
 )
 
 make_kernel() {
@@ -266,7 +244,8 @@ fi
     echo "release=$kernel_release"
     echo "package=$out_deb"
     echo "package_version=$package_version"
-    echo "compiler_flags=$compiler_output_flags"
+    echo "compiler_arch=${XANMOD_CC_ARCH:-}"
+    echo "compiler_tune=${XANMOD_CC_TUNE:-}"
     echo "initrd_size=$(stat -c %s "$work_dir/initrd.img-$kernel_release")"
     echo "initrd_compression=zstd"
     echo "module_count=$(find /lib/modules/$kernel_release -type f -name '*.ko*' | wc -l)"

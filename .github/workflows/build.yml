@@ -61,16 +61,14 @@ jobs:
           git clone --depth 1 --branch "$KERNEL_TAG" \
             https://gitlab.com/xanmod/linux.git "$RUNNER_TEMP/kernel"
 
-      - name: Patch Kbuild for Intel compiler
-        run: bash scripts/prepare-kernel.sh "$RUNNER_TEMP/kernel"
-
       - name: Build kernel variant
+        env:
+          XANMOD_CC_ARCH: ${{ matrix.arch }}
+          XANMOD_CC_TUNE: ${{ matrix.tune }}
         run: |
           bash scripts/build-variant.sh \
             --kernel "$RUNNER_TEMP/kernel" \
             --variant "${{ matrix.variant }}" \
-            --arch "${{ matrix.arch }}" \
-            --tune "${{ matrix.tune }}" \
             --artifacts "$RUNNER_TEMP/artifacts"
 
       - name: Upload kernel package
