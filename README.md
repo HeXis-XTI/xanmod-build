@@ -6,14 +6,18 @@
 
 ```text
 .
+├── .github/workflows/
+│   └── build-and-publish.yml   # GitHub Actions 定时检查、编译并发布到 Releases + gh-pages APT 仓库
 ├── build.sh                    # 一键构建主入口（支持分阶段执行与命令行覆盖）
-├── config.env                  # 默认构建配置
+├── config.env                  # 默认构建配置（含 ZSTD 模块压缩参数）
 ├── scripts/
 │   ├── common.sh               # 公共日志、分支解析与工具链辅助函数
 │   ├── 00-install-deps.sh      # 安装/检查 Debian/Ubuntu 构建依赖
 │   ├── 01-fetch-sources.sh     # 浅克隆最新 XanMod 源码 + 稀疏克隆 Debian debian/config
-│   ├── 02-configure.sh         # 合并配置、强制 x86-64-v3 并执行 olddefconfig 与校验
-│   └── 03-build.sh             # 使用 bindeb-pkg 编译打包并输出校验清单
+│   ├── 02-configure.sh         # 合并配置、强制 x86-64-v3、启用 ZSTD 模块压缩并校验
+│   ├── 03-build.sh             # 使用 bindeb-pkg 编译打包并输出校验清单
+│   ├── 04-update-apt-repo.sh   # 生成/更新静态 APT 仓库索引与 GPG 签名
+│   └── zstd-mod-compress.sh    # 仅针对 .ko 模块施加自定义 zstd 参数与串行锁的包装脚本
 └── README.md
 ```
 
@@ -74,3 +78,23 @@ sudo dpkg -i out/linux-image-*_amd64.deb out/linux-headers-*_amd64.deb
 
 - **CPU 要求**：`x86-64-v3` 仅适用于支持 AVX2 / BMI2 / FMA 等指令集的宿主机或云实例（Intel Haswell / AMD Excavator·Zen 及更新）。
 - **磁盘空间**：开启 `DEBUG_INFO`（默认，BTF 所需）时编译目录约需 25–35 GB 空闲空间；使用 `--no-debug` 可降至约 10 GB。
+- **ZSTD 模块压缩内存**：默认通过 `scripts/zstd-mod-compress.sh` 仅对 `.ko` 模块施加 `MODULE_ZSTD_FLAGS`（不影响 `vmlinux` 压缩），且默认启用 `MODULE_ZSTD_SERIALIZE=1`（`flock` 串行化）。当 `clog`/`hlog`/`slog`/`ldmHashLog` 设为 `30` 时，单次 `zstd` 压缩仍需较高内存；若在 16 GB 内存环境或 GitHub Actions Runner 上遇到 OOM，可通过仓库 Variables 或环境变量覆盖 `MODULE_ZSTD_FLAGS`（例如 `--ultra -22` 或降低 `clog`/`hlog`/`slog` 至 `23`）。
+
+## GitHub Actions + GitHub Pages 轻量 APT 仓库
+
+仓库内置 `.github/workflows/build-and-publish.yml`：每天自动检测 XanMod 上游最新提交，仅在有新提交时触发编译，自动发布 GitHub Release，并更新 `gh-pages` 分支上的静态 APT 仓库（默认仅保留最近 2 个版本以控制仓库体积）。
+
+接入步骤：
+1. 将本仓库推送到 GitHub 公开仓库（免费 Runner 无分钟数限制）。
+2. 在仓库 **Settings → Pages** 中将 Source 设为 **Deploy from a branch** → `gh-pages`（`/`）。
+3. （推荐）生成用于 APT 签名的 GPG 密钥对，将导出的私钥添加到 **Settings → Secrets and variables → Actions → Secrets**：
+   - `APT_GPG_PRIVATE_KEY`：`gpg --armor --export-secret-keys <KEY_ID>` 的输出
+   - `APT_GPG_PASSPHRASE`：密钥口令（若无口令可留空）
+4. 在 **Actions** 页面手动触发一次 **Build & Publish XanMod Cloud v3 APT Repo** 完成首次发布。
+5. 在 Debian 客户端接入（将 `<USER>` 和 `<REPO>` 替换为你的 GitHub 信息）：
+
+```bash
+curl -fsSL https://<USER>.github.io/<REPO>/archive.key | sudo gpg --dearmor -o /etc/apt/keyrings/xanmod-cloud-v3.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/xanmod-cloud-v3.gpg] https://<USER>.github.io/<REPO> stable main" | sudo tee /etc/apt/sources.list.d/xanmod-cloud-v3.list
+sudo apt update && sudo apt install linux-image-<version>-cloud-x64v3-xanmod1
+```

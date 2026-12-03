@@ -1,0 +1,175 @@
+name: Build & Publish XanMod Cloud v3 APT Repo
+
+on:
+  schedule:
+    # 每天 UTC 04:00 检查 XanMod 上游是否有新提交
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      xanmod_branch:
+        description: 'XanMod 分支（auto 自动解析最新主线，或如 7.3 / 6.18）'
+        required: false
+        default: 'auto'
+      debian_branch:
+        description: 'Debian 内核配置分支'
+        required: false
+        default: 'debian/latest'
+      force_build:
+        description: '即使上游无新提交也强制构建'
+        type: boolean
+        required: false
+        default: false
+      disable_debug_info:
+        description: '禁用 DEBUG_INFO 与 BTF（加速编译并大幅降低磁盘占用）'
+        type: boolean
+        required: false
+        default: true
+      module_zstd_flags:
+        description: '覆盖 MODULE_ZSTD_FLAGS（留空则使用 config.env 默认值）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: xanmod-cloud-v3-build
+  cancel-in-progress: false
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+      branch: ${{ steps.check.outputs.branch }}
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check upstream XanMod commit
+        id: check
+        env:
+          INPUT_BRANCH: ${{ inputs.xanmod_branch || 'auto' }}
+          FORCE_BUILD: ${{ inputs.force_build || 'false' }}
+        run: |
+          set -euo pipefail
+          source config.env
+          if [[ "${INPUT_BRANCH}" == "auto" ]]; then
+            BRANCH="$(git ls-remote --symref "${XANMOD_REPO}" HEAD | awk '/^ref:/ {sub("refs/heads/", "", $2); print $2; exit}')"
+          else
+            BRANCH="${INPUT_BRANCH}"
+          fi
+          COMMIT="$(git ls-remote "${XANMOD_REPO}" "refs/heads/${BRANCH}" | awk '{print $1; exit}')"
+          [[ -n "${COMMIT}" ]] || { echo "无法解析分支 ${BRANCH} 的 commit"; exit 1; }
+
+          LAST_COMMIT=""
+          if git fetch origin gh-pages --depth=1 2>/dev/null; then
+            LAST_COMMIT="$(git show origin/gh-pages:.last-built-commit 2>/dev/null || true)"
+          fi
+
+          echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
+          echo "commit=${COMMIT}" >> "$GITHUB_OUTPUT"
+          if [[ "${FORCE_BUILD}" == "true" || "${COMMIT}" != "${LAST_COMMIT}" ]]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            echo "需要构建: branch=${BRANCH}, upstream=${COMMIT}, last=${LAST_COMMIT:-none}"
+          else
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+            echo "上游无变更，跳过构建: branch=${BRANCH}, commit=${COMMIT}"
+          fi
+
+  build-and-publish:
+    needs: check-upstream
+    if: needs.check-upstream.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space on runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Install build & APT repo dependencies
+        run: |
+          ./build.sh --step deps
+          sudo apt-get install -y --no-install-recommends apt-utils gnupg
+
+      - name: Fetch, configure and build XanMod Cloud x64v3
+        env:
+          XANMOD_BRANCH: ${{ needs.check-upstream.outputs.branch }}
+          DEBIAN_LINUX_BRANCH: ${{ inputs.debian_branch || 'debian/latest' }}
+          DISABLE_DEBUG_INFO: ${{ inputs.disable_debug_info == false && '0' || '1' }}
+          SKIP_DBG_PACKAGE: '1'
+          MODULE_ZSTD_FLAGS: ${{ inputs.module_zstd_flags || vars.MODULE_ZSTD_FLAGS || '' }}
+        run: |
+          set -euo pipefail
+          # 若未通过 input/vars 覆盖，则取消空值以回退到 config.env 默认值
+          if [[ -z "${MODULE_ZSTD_FLAGS}" ]]; then
+            unset MODULE_ZSTD_FLAGS
+          fi
+          ./build.sh --step fetch
+          ./build.sh --step configure
+          ./build.sh --step build --skip-dbg
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          source out/build-manifest.txt
+          TAG="v${kdeb_pkgversion}"
+          gh release create "${TAG}" \
+            out/*.deb out/config-* out/build-manifest.txt out/SHA256SUMS \
+            --title "XanMod Cloud x64v3 ${kernel_release}" \
+            --notes-file out/build-manifest.txt || \
+          gh release upload "${TAG}" \
+            out/*.deb out/config-* out/build-manifest.txt out/SHA256SUMS \
+            --clobber
+
+      - name: Checkout gh-pages branch
+        run: |
+          set -euo pipefail
+          mkdir -p gh-pages-repo
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git clone --depth=1 --branch gh-pages "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages-repo
+          else
+            git -C gh-pages-repo init -b gh-pages
+            git -C gh-pages-repo remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          fi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Import GPG key and update APT repository
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+          APT_KEEP_VERSIONS: ${{ vars.APT_KEEP_VERSIONS || '2' }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${APT_GPG_PRIVATE_KEY}" ]]; then
+            printf '%s\n' "${APT_GPG_PRIVATE_KEY}" | gpg --batch --import
+            KEY_ID="$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')"
+            export APT_GPG_KEY_ID="${KEY_ID}"
+          fi
+          ./scripts/04-update-apt-repo.sh \
+            --repo-dir gh-pages-repo \
+            --out-dir out \
+            --suite stable \
+            --keep "${APT_KEEP_VERSIONS}"
+          printf '%s\n' "${{ needs.check-upstream.outputs.commit }}" > gh-pages-repo/.last-built-commit
+
+      - name: Push updated APT repository to gh-pages
+        run: |
+          set -euo pipefail
+          cd gh-pages-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "APT 仓库无变更，跳过推送"
+            exit 0
+          fi
+          git commit -m "chore(apt): publish ${{ needs.check-upstream.outputs.branch }}@${{ needs.check-upstream.outputs.commit }}"
+          git push origin gh-pages
