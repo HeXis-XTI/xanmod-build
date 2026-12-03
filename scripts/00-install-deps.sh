@@ -33,6 +33,7 @@ BASE_PKGS=(
   flex
   git
   kmod
+  libdw-dev
   libelf-dev
   libncurses-dev
   libssl-dev
