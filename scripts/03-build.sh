@@ -46,7 +46,16 @@ log_info "  KERNEL_RELEASE : ${KERNEL_RELEASE}"
 log_info "  KDEB_PKGVERSION: ${KDEB_PKGVERSION}"
 log_info "  TOOLCHAIN      : ${TOOLCHAIN_ARGS[*]:-GCC}"
 log_info "  JOBS           : ${JOBS}"
+log_info "  ZSTD_MOD       : ENABLE=${ENABLE_MODULE_COMPRESS_ZSTD} SERIALIZE=${MODULE_ZSTD_SERIALIZE}"
 log_info "  BUILD_LOG      : ${BUILD_LOG}"
+
+EXTRA_MAKE_ARGS=()
+if [[ "${ENABLE_MODULE_COMPRESS_ZSTD}" == "1" ]]; then
+  export MODULE_ZSTD_FLAGS
+  export MODULE_ZSTD_SERIALIZE
+  export WORK_DIR
+  EXTRA_MAKE_ARGS+=("ZSTD=${ROOT_DIR}/scripts/zstd-mod-compress.sh")
+fi
 
 # 清理上一次在 WORK_DIR 中遗留的同版本打包产物，避免误收集旧文件
 rm -f "${WORK_DIR}"/*"${KDEB_PKGVERSION}"*
@@ -54,6 +63,7 @@ rm -f "${WORK_DIR}"/*"${KDEB_PKGVERSION}"*
 set -o pipefail
 make -j"${JOBS}" \
   ${TOOLCHAIN_ARGS[@]+"${TOOLCHAIN_ARGS[@]}"} \
+  ${EXTRA_MAKE_ARGS[@]+"${EXTRA_MAKE_ARGS[@]}"} \
   KDEB_PKGVERSION="${KDEB_PKGVERSION}" \
   KDEB_COMPRESS="${KDEB_COMPRESS}" \
   bindeb-pkg 2>&1 | tee "${BUILD_LOG}"
@@ -101,6 +111,8 @@ localversion=${LOCALVERSION}
 use_llvm=${USE_LLVM}
 compiler=${COMPILER_VER}
 disable_debug_info=${DISABLE_DEBUG_INFO}
+enable_module_compress_zstd=${ENABLE_MODULE_COMPRESS_ZSTD}
+module_zstd_flags=${MODULE_ZSTD_FLAGS}
 kdeb_compress=${KDEB_COMPRESS}
 EOF
 
