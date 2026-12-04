@@ -87,11 +87,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Free disk space on runner
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/share/swift /opt/hostedtoolcache/CodeQL
-          df -h
-
       - name: Install build & APT repo dependencies
         run: |
           ./build.sh --step deps
