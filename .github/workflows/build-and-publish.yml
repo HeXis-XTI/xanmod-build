@@ -117,7 +117,7 @@ jobs:
           kdeb_pkgversion="$(awk -F= '$1=="kdeb_pkgversion" {sub(/^[^=]*=/, ""); print; exit}' out/build-manifest.txt)"
           kernel_release="$(awk -F= '$1=="kernel_release" {sub(/^[^=]*=/, ""); print; exit}' out/build-manifest.txt)"
           [[ -n "${kdeb_pkgversion}" && -n "${kernel_release}" ]] || { echo "无法从 out/build-manifest.txt 解析版本信息"; exit 1; }
-          TAG="v${kdeb_pkgversion}"
+          TAG="v${kdeb_pkgversion//\~/-}"
           gh release create "${TAG}" \
             out/*.deb out/config-* out/build-manifest.txt out/SHA256SUMS \
             --title "XanMod Cloud x64v3 ${kernel_release}" \
