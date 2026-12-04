@@ -54,6 +54,7 @@ jobs:
           FORCE_BUILD: ${{ inputs.force_build || 'false' }}
         run: |
           set -euo pipefail
+          ROOT_DIR="$PWD"
           source config.env
           if [[ "${INPUT_BRANCH}" == "auto" ]]; then
             BRANCH="$(git ls-remote --symref "${XANMOD_REPO}" HEAD | awk '/^ref:/ {sub("refs/heads/", "", $2); print $2; exit}')"
@@ -118,7 +119,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          source out/build-manifest.txt
+          kdeb_pkgversion="$(awk -F= '$1=="kdeb_pkgversion" {sub(/^[^=]*=/, ""); print; exit}' out/build-manifest.txt)"
+          kernel_release="$(awk -F= '$1=="kernel_release" {sub(/^[^=]*=/, ""); print; exit}' out/build-manifest.txt)"
+          [[ -n "${kdeb_pkgversion}" && -n "${kernel_release}" ]] || { echo "无法从 out/build-manifest.txt 解析版本信息"; exit 1; }
           TAG="v${kdeb_pkgversion}"
           gh release create "${TAG}" \
             out/*.deb out/config-* out/build-manifest.txt out/SHA256SUMS \
