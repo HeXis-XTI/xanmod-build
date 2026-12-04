@@ -42,14 +42,14 @@ log_info "应用 x86-64-v${X86_64_VERSION} 与打包相关 Kconfig 选项..."
   --set-str SYSTEM_REVOCATION_KEYS ""
 
 if [[ "${ENABLE_MODULE_COMPRESS_ZSTD}" == "1" ]]; then
-  log_info "ENABLE_MODULE_COMPRESS_ZSTD=1：启用 ZSTD 内核模块压缩"
+  log_info "ENABLE_MODULE_COMPRESS_ZSTD=1：启用 ZSTD 模块解压支持（交由 depmod 阶段单进程批量压缩）"
   ./scripts/config --file .config \
     --enable MODULE_COMPRESS \
     --disable MODULE_COMPRESS_NONE \
     --disable MODULE_COMPRESS_GZIP \
     --disable MODULE_COMPRESS_XZ \
     --enable MODULE_COMPRESS_ZSTD \
-    --enable MODULE_COMPRESS_ALL
+    --disable MODULE_COMPRESS_ALL
 fi
 
 if [[ "${DISABLE_DEBUG_INFO}" == "1" ]]; then
@@ -77,8 +77,8 @@ if ! grep -qx "CONFIG_LOCALVERSION=\"${LOCALVERSION}\"" .config; then
 fi
 
 if [[ "${ENABLE_MODULE_COMPRESS_ZSTD}" == "1" ]]; then
-  if ! grep -qx "CONFIG_MODULE_COMPRESS_ZSTD=y" .config || ! grep -qx "CONFIG_MODULE_COMPRESS_ALL=y" .config; then
-    die "校验失败：最终 .config 中未启用 CONFIG_MODULE_COMPRESS_ZSTD=y 与 CONFIG_MODULE_COMPRESS_ALL=y"
+  if ! grep -qx "CONFIG_MODULE_COMPRESS_ZSTD=y" .config; then
+    die "校验失败：最终 .config 中未启用 CONFIG_MODULE_COMPRESS_ZSTD=y"
   fi
 fi
 

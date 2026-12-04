@@ -17,7 +17,7 @@
 │   ├── 02-configure.sh         # 合并配置、强制 x86-64-v3、启用 ZSTD 模块压缩并校验
 │   ├── 03-build.sh             # 使用 bindeb-pkg 编译打包并输出校验清单
 │   ├── 04-update-apt-repo.sh   # 生成/更新静态 APT 仓库索引与 GPG 签名
-│   └── zstd-mod-compress.sh    # 仅针对 .ko 模块施加自定义 zstd 参数与串行锁的包装脚本
+│   └── depmod-zstd-batch.sh    # depmod 阶段单进程 --filelist 批量压缩 .ko 模块的包装脚本
 └── README.md
 ```
 
@@ -78,7 +78,7 @@ sudo dpkg -i out/linux-image-*_amd64.deb out/linux-headers-*_amd64.deb
 
 - **CPU 要求**：`x86-64-v3` 仅适用于支持 AVX2 / BMI2 / FMA 等指令集的宿主机或云实例（Intel Haswell / AMD Excavator·Zen 及更新）。
 - **磁盘空间**：开启 `DEBUG_INFO`（默认，BTF 所需）时编译目录约需 25–35 GB 空闲空间；使用 `--no-debug` 可降至约 10 GB。
-- **ZSTD 模块压缩内存**：默认通过 `scripts/zstd-mod-compress.sh` 仅对 `.ko` 模块施加 `MODULE_ZSTD_FLAGS`（不影响 `vmlinux` 压缩），且默认启用 `MODULE_ZSTD_SERIALIZE=1`（`flock` 串行化）。当 `clog`/`hlog`/`slog`/`ldmHashLog` 设为 `30` 时，单次 `zstd` 压缩仍需较高内存；若在 16 GB 内存环境或 GitHub Actions Runner 上遇到 OOM，可通过仓库 Variables 或环境变量覆盖 `MODULE_ZSTD_FLAGS`（例如 `--ultra -22` 或降低 `clog`/`hlog`/`slog` 至 `23`）。
+- **ZSTD 模块压缩**：默认通过 `scripts/depmod-zstd-batch.sh` 在 `depmod` 前以单个 `zstd --filelist` 进程一次性批量压缩所有 `.ko` 模块（复用 `ZSTD_CCtx` 避免重复初始化大哈希表，且不影响 `vmlinux` 压缩）。当 `clog`/`hlog`/`slog`/`ldmHashLog` 设为 `30` 时，单进程压缩仍需较高内存；若在低内存环境遇到 OOM，可通过仓库 Variables 或环境变量覆盖 `MODULE_ZSTD_FLAGS`。
 
 ## GitHub Actions + GitHub Pages 轻量 APT 仓库
 

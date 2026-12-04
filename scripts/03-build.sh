@@ -46,15 +46,14 @@ log_info "  KERNEL_RELEASE : ${KERNEL_RELEASE}"
 log_info "  KDEB_PKGVERSION: ${KDEB_PKGVERSION}"
 log_info "  TOOLCHAIN      : ${TOOLCHAIN_ARGS[*]:-GCC}"
 log_info "  JOBS           : ${JOBS}"
-log_info "  ZSTD_MOD       : ENABLE=${ENABLE_MODULE_COMPRESS_ZSTD} SERIALIZE=${MODULE_ZSTD_SERIALIZE}"
+log_info "  ZSTD_MOD       : ENABLE=${ENABLE_MODULE_COMPRESS_ZSTD} MODE=batch-depmod"
 log_info "  BUILD_LOG      : ${BUILD_LOG}"
 
 EXTRA_MAKE_ARGS=()
 if [[ "${ENABLE_MODULE_COMPRESS_ZSTD}" == "1" ]]; then
   export MODULE_ZSTD_FLAGS
-  export MODULE_ZSTD_SERIALIZE
   export WORK_DIR
-  EXTRA_MAKE_ARGS+=("ZSTD=${ROOT_DIR}/scripts/zstd-mod-compress.sh")
+  EXTRA_MAKE_ARGS+=("DEPMOD=${ROOT_DIR}/scripts/depmod-zstd-batch.sh")
 fi
 
 # 清理上一次在 WORK_DIR 中遗留的同版本打包产物，避免误收集旧文件
