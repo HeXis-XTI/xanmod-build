@@ -3,8 +3,11 @@
 # 1. --version 探测时于首行附加 "[clang]"，使内核 Makefile 加载 scripts/Makefile.clang；
 # 2. 遇到 -m32 / -m16（如 vdso32、realmode、boot）时自动转发给 oneAPI 同目录自带的
 #    compiler/clang，并过滤 icx 专属微架构/诊断选项（保留 -x <lang> 语言参数）；
-# 3. 64 位调用 icx 时将 -mfunction-return=thunk-extern 重写为 -Xclang 形式，使
-#    MITIGATION_RETHUNK 在普通与 Full LTO 编译下均真正生效且无 #10430 警告。
+# 3. 64 位调用 icx 时：
+#    - 自动附加 -ffreestanding，防止 icx 注入 -fintel-libirc-allowed / SVML 导致内核链接报
+#      _intel_fast_memcpy / _intel_fast_memset 未定义（同时覆盖重置 KBUILD_CFLAGS 的子目录）；
+#    - 将 -mfunction-return=thunk-extern 重写为 -Xclang 形式，使 MITIGATION_RETHUNK 在普通
+#      与 Full LTO 编译下均真正生效且无 #10430 警告。
 
 set -euo pipefail
 
@@ -37,7 +40,7 @@ if [[ "${use_clang32}" -eq 1 ]]; then
   exec "${CLANG_BIN}" "${filtered_args[@]}"
 fi
 
-icx_args=()
+icx_args=(-ffreestanding)
 for arg in "$@"; do
   if [[ "$arg" == "-mfunction-return=thunk-extern" ]]; then
     icx_args+=(-Xclang -mfunction-return=thunk-extern)
