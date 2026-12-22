@@ -76,7 +76,13 @@ jobs:
           [[ -n "${COMMIT}" ]] || { echo "无法解析分支 ${BRANCH} 的 commit"; exit 1; }
 
           if [[ "${INPUT_VARIANT}" == "all" ]]; then
-            VARIANTS_JSON='["default","icx-ivb-srf-lto"]'
+            VARIANTS=("default")
+            shopt -s nullglob
+            for vf in variants/*.env; do
+              VARIANTS+=("$(basename "${vf}" .env)")
+            done
+            shopt -u nullglob
+            VARIANTS_JSON="$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1:]))' "${VARIANTS[@]}")"
           else
             VARIANTS_JSON="[\"${INPUT_VARIANT}\"]"
           fi
@@ -208,7 +214,7 @@ jobs:
         env:
           APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
           APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
-          APT_KEEP_VERSIONS: ${{ vars.APT_KEEP_VERSIONS || '2' }}
+          APT_KEEP_VERSIONS: ${{ vars.APT_KEEP_VERSIONS || '1' }}
         run: |
           set -euo pipefail
           if [[ -n "${APT_GPG_PRIVATE_KEY}" ]]; then
@@ -223,16 +229,20 @@ jobs:
             --keep "${APT_KEEP_VERSIONS}"
           printf '%s\n' "${{ needs.check-upstream.outputs.commit }}" > gh-pages-repo/.last-built-commit
 
-      - name: Push updated APT repository to gh-pages
+      - name: Push updated APT repository to gh-pages (orphan single commit)
         run: |
           set -euo pipefail
           cd gh-pages-repo
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          if git diff --cached --quiet; then
+          if git rev-parse --verify HEAD >/dev/null 2>&1 && git diff --cached --quiet; then
             echo "APT 仓库无变更，跳过推送"
             exit 0
           fi
+          # 使用 orphan 单提交强制推送，避免历史二进制 .deb 在 Git 历史中持续膨胀
+          git checkout --orphan gh-pages-tmp
+          git add -A
           git commit -m "chore(apt): publish ${{ needs.check-upstream.outputs.branch }}@${{ needs.check-upstream.outputs.commit }}"
-          git push origin gh-pages
+          git branch -M gh-pages-tmp gh-pages
+          git push --force origin gh-pages

@@ -88,7 +88,7 @@ sudo dpkg -i out/linux-image-*_amd64.deb out/linux-headers-*_amd64.deb
 
 ## GitHub Actions + GitHub Pages 轻量 APT 仓库
 
-仓库内置 `.github/workflows/build-and-publish.yml`：每天自动检测 XanMod 上游最新提交，仅在有新提交时触发编译，自动发布 GitHub Release，并更新 `gh-pages` 分支上的静态 APT 仓库（默认仅保留最近 2 个版本以控制仓库体积）。
+仓库内置 `.github/workflows/build-and-publish.yml`：每天自动检测 XanMod 上游最新提交，仅在有新提交时触发多变体并行编译，自动发布 GitHub Release（仅上传 `linux-image-*.deb`），并以 **orphan 单提交强制推送**更新 `gh-pages` 静态 APT 仓库（默认每个变体保留最新 1 个内核版本以杜绝长期体积膨胀，历史版本保留在 Releases 中），同时自动生成变体元包以原生支持 `apt upgrade` 与 `apt autoremove` 清理旧内核。
 
 接入步骤：
 1. 将本仓库推送到 GitHub 公开仓库（免费 Runner 无分钟数限制）。
@@ -96,11 +96,15 @@ sudo dpkg -i out/linux-image-*_amd64.deb out/linux-headers-*_amd64.deb
 3. （推荐）生成用于 APT 签名的 GPG 密钥对，将导出的私钥添加到 **Settings → Secrets and variables → Actions → Secrets**：
    - `APT_GPG_PRIVATE_KEY`：`gpg --armor --export-secret-keys <KEY_ID>` 的输出
    - `APT_GPG_PASSPHRASE`：密钥口令（若无口令可留空）
-4. 在 **Actions** 页面手动触发一次 **Build & Publish XanMod Cloud v3 APT Repo** 完成首次发布。
+4. 在 **Actions** 页面手动触发一次 **Build & Publish XanMod Cloud APT Repo** 完成首次发布。
 5. 在 Debian 客户端接入（将 `<USER>` 和 `<REPO>` 替换为你的 GitHub 信息）：
 
 ```bash
-curl -fsSL https://<USER>.github.io/<REPO>/archive.key | sudo gpg --dearmor -o /etc/apt/keyrings/xanmod-cloud-v3.gpg
-echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/xanmod-cloud-v3.gpg] https://<USER>.github.io/<REPO> stable main" | sudo tee /etc/apt/sources.list.d/xanmod-cloud-v3.list
-sudo apt update && sudo apt install linux-image-<version>-cloud-x64v3-xanmod1
+curl -fsSL https://<USER>.github.io/<REPO>/archive.key | sudo gpg --dearmor -o /etc/apt/keyrings/xanmod-cloud.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/xanmod-cloud.gpg] https://<USER>.github.io/<REPO> stable main" | sudo tee /etc/apt/sources.list.d/xanmod-cloud.list
+sudo apt update
+# 安装默认 x64v3 基线变体元包（或改用 linux-image-xanmod-cloud-icx-srf）
+sudo apt install linux-image-xanmod-cloud-x64v3
 ```
+
+安装变体元包后，后续执行 `sudo apt upgrade` 会自动升级到新内核，重启进入新内核后执行 `sudo apt autoremove` 即可自动安全清理旧版本内核。
