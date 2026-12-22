@@ -151,19 +151,24 @@ jobs:
           kernel_release="$(awk -F= '$1=="kernel_release" {sub(/^[^=]*=/, ""); print; exit}' out/build-manifest.txt)"
           [[ -n "${kdeb_pkgversion}" && -n "${kernel_release}" ]] || { echo "无法从 out/build-manifest.txt 解析版本信息"; exit 1; }
           TAG="v${kdeb_pkgversion//\~/-}"
+          (
+            cd out
+            sha256sum ./linux-image-*.deb "config-${kernel_release}" > SHA256SUMS.release
+          )
+          mv -f out/SHA256SUMS.release out/SHA256SUMS
           gh release create "${TAG}" \
-            out/*.deb out/config-* out/build-manifest.txt out/SHA256SUMS \
+            out/linux-image-*.deb out/config-* out/build-manifest.txt out/SHA256SUMS \
             --title "XanMod Cloud ${kernel_release}" \
             --notes-file out/build-manifest.txt || \
           gh release upload "${TAG}" \
-            out/*.deb out/config-* out/build-manifest.txt out/SHA256SUMS \
+            out/linux-image-*.deb out/config-* out/build-manifest.txt out/SHA256SUMS \
             --clobber
 
       - name: Upload built .deb artifacts for APT repo
         uses: actions/upload-artifact@v4
         with:
           name: debs-${{ matrix.variant }}
-          path: out/*.deb
+          path: out/linux-image-*.deb
           retention-days: 1
 
   publish-apt:

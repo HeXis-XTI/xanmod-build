@@ -68,8 +68,8 @@ shopt -u nullglob
 COPIED=0
 for deb in "${DEBS[@]}"; do
   base="$(basename "$deb")"
-  if [[ "$base" == *"-dbg_"* ]]; then
-    log_info "跳过调试符号包: ${base}"
+  if [[ "$base" == *"-dbg_"* || "$base" == linux-headers-* || "$base" == linux-libc-dev_* ]]; then
+    log_info "跳过非内核镜像包: ${base}"
     continue
   fi
   cp -f "$deb" "${POOL_DIR}/${base}"
