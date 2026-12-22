@@ -47,6 +47,7 @@ log_info "  KDEB_PKGVERSION: ${KDEB_PKGVERSION}"
 log_info "  TOOLCHAIN      : ${TOOLCHAIN_ARGS[*]:-GCC}"
 log_info "  JOBS           : ${JOBS}"
 log_info "  ZSTD_MOD       : ENABLE=${ENABLE_MODULE_COMPRESS_ZSTD} MODE=batch-depmod"
+log_info "  EXCLUDE_SYSMAP : ${EXCLUDE_SYSTEM_MAP}"
 log_info "  BUILD_LOG      : ${BUILD_LOG}"
 
 EXTRA_MAKE_ARGS=()
@@ -54,6 +55,28 @@ if [[ "${ENABLE_MODULE_COMPRESS_ZSTD}" == "1" ]]; then
   export MODULE_ZSTD_FLAGS
   export WORK_DIR
   EXTRA_MAKE_ARGS+=("DEPMOD=${ROOT_DIR}/scripts/depmod-zstd-batch.sh")
+fi
+
+BUILDDEB_SCRIPT="${XANMOD_SRC_DIR}/scripts/package/builddeb"
+BUILDDEB_BACKUP=""
+restore_builddeb() {
+  if [[ -n "${BUILDDEB_BACKUP}" && -f "${BUILDDEB_BACKUP}" ]]; then
+    mv -f "${BUILDDEB_BACKUP}" "${BUILDDEB_SCRIPT}"
+    BUILDDEB_BACKUP=""
+  fi
+}
+
+if [[ "${EXCLUDE_SYSTEM_MAP}" == "1" ]]; then
+  [[ -f "${BUILDDEB_SCRIPT}" ]] || die "未找到内核打包脚本: ${BUILDDEB_SCRIPT}"
+  if grep -Eq '^[[:space:]]*cp[[:space:]]+System\.map[[:space:]]+"\$\{?pdir\}?/boot/System\.map-' "${BUILDDEB_SCRIPT}"; then
+    BUILDDEB_BACKUP="$(mktemp "${WORK_DIR}/.builddeb.orig.XXXXXX")"
+    cp -p "${BUILDDEB_SCRIPT}" "${BUILDDEB_BACKUP}"
+    trap restore_builddeb EXIT
+    sed -i -E 's|^([[:space:]]*)(cp[[:space:]]+System\.map[[:space:]]+"\$\{?pdir\}?/boot/System\.map-.*)$|\1# [excluded] \2|' "${BUILDDEB_SCRIPT}"
+    log_info "EXCLUDE_SYSTEM_MAP=1：将从 linux-image 包中排除 /boot/System.map-${KERNEL_RELEASE}"
+  else
+    die "EXCLUDE_SYSTEM_MAP=1，但未在 ${BUILDDEB_SCRIPT} 中找到预期的 System.map 复制语句"
+  fi
 fi
 
 # 清理上一次在 WORK_DIR 中遗留的同版本打包产物，避免误收集旧文件
@@ -66,6 +89,9 @@ make -j"${JOBS}" \
   KDEB_PKGVERSION="${KDEB_PKGVERSION}" \
   KDEB_COMPRESS="${KDEB_COMPRESS}" \
   bindeb-pkg 2>&1 | tee "${BUILD_LOG}"
+
+restore_builddeb
+trap - EXIT
 
 log_info "收集构建产物到: ${OUT_DIR}"
 shopt -s nullglob
@@ -112,6 +138,7 @@ compiler=${COMPILER_VER}
 disable_debug_info=${DISABLE_DEBUG_INFO}
 enable_module_compress_zstd=${ENABLE_MODULE_COMPRESS_ZSTD}
 module_zstd_flags=${MODULE_ZSTD_FLAGS}
+exclude_system_map=${EXCLUDE_SYSTEM_MAP}
 kdeb_compress=${KDEB_COMPRESS}
 EOF
 
