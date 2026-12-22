@@ -98,13 +98,13 @@ sudo dpkg -i out/linux-image-*_amd64.deb out/linux-headers-*_amd64.deb
    - `APT_GPG_PRIVATE_KEY`：`gpg --armor --export-secret-keys <KEY_ID>` 的输出
    - `APT_GPG_PASSPHRASE`：密钥口令（若无口令可留空）
 4. 在 **Actions** 页面手动触发一次 **Build & Publish XanMod Cloud APT Repo** 完成首次发布。
-5. 在 Debian 客户端接入（将 `<USER>` 和 `<REPO>` 替换为你的 GitHub 信息）：
+5. 在 Debian 客户端接入：
 
 ```bash
-curl -fsSL https://<USER>.github.io/<REPO>/archive.key | sudo gpg --dearmor -o /etc/apt/keyrings/xanmod-cloud.gpg
-echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/xanmod-cloud.gpg] https://<USER>.github.io/<REPO> stable main" | sudo tee /etc/apt/sources.list.d/xanmod-cloud.list
+curl -fsSL https://hexis-xti.github.io/xanmod-build/archive.key | sudo gpg --dearmor -o /etc/apt/keyrings/xanmod-cloud.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/xanmod-cloud.gpg] https://hexis-xti.github.io/xanmod-build stable main" | sudo tee /etc/apt/sources.list.d/xanmod-cloud.list
 sudo apt update
-# 安装默认 x64v3 基线变体元包（或改用 linux-image-xanmod-ivb-srf）
+# 安装默认 x64v3 基线变体元包（或改用 linux-image-xanmod-ivb-srf / linux-image-xanmod-skl-clx）
 sudo apt install linux-image-xanmod-cloud-x64v3
 ```
 

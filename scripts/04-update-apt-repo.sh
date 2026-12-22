@@ -33,6 +33,7 @@ SUITE="${APT_SUITE:-stable}"
 KEEP_VERSIONS="${APT_KEEP_VERSIONS:-1}"
 ORIGIN="${APT_ORIGIN:-XanMod Cloud}"
 LABEL="${APT_LABEL:-XanMod Cloud}"
+PAGES_HOST="${APT_PAGES_HOST:-hexis-xti.github.io/xanmod-build}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -197,8 +198,8 @@ cat > "${REPO_DIR}/index.html" <<EOF
 <p>Debian Cloud XanMod 内核轻量 APT 仓库（推荐安装变体元包以原生支持 apt upgrade 与 apt autoremove）。</p>
 <p>可用元包: <code>${META_LIST}</code></p>
 <pre>
-curl -fsSL https://&lt;YOUR_PAGES_HOST&gt;/archive.key | sudo gpg --dearmor -o /etc/apt/keyrings/xanmod-cloud.gpg
-echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/xanmod-cloud.gpg] https://&lt;YOUR_PAGES_HOST&gt; ${SUITE} main" | sudo tee /etc/apt/sources.list.d/xanmod-cloud.list
+curl -fsSL https://${PAGES_HOST}/archive.key | sudo gpg --dearmor -o /etc/apt/keyrings/xanmod-cloud.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/xanmod-cloud.gpg] https://${PAGES_HOST} ${SUITE} main" | sudo tee /etc/apt/sources.list.d/xanmod-cloud.list
 sudo apt update
 sudo apt install linux-image-xanmod-cloud-x64v3
 </pre>
