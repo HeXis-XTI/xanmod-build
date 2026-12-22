@@ -96,7 +96,7 @@ jobs:
         env:
           XANMOD_BRANCH: ${{ needs.check-upstream.outputs.branch }}
           DEBIAN_LINUX_BRANCH: ${{ inputs.debian_branch || 'debian/latest' }}
-          DISABLE_DEBUG_INFO: ${{ inputs.disable_debug_info == false && '0' || '1' }}
+          DISABLE_DEBUG_INFO: ${{ github.event_name == 'workflow_dispatch' && inputs.disable_debug_info == false && '0' || '1' }}
           SKIP_DBG_PACKAGE: '1'
           MODULE_ZSTD_FLAGS: ${{ inputs.module_zstd_flags || vars.MODULE_ZSTD_FLAGS || '' }}
         run: |
