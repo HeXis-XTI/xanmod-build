@@ -78,7 +78,7 @@ sudo dpkg -i out/linux-image-*_amd64.deb out/linux-headers-*_amd64.deb
 
 - **CPU 要求**：`x86-64-v3` 仅适用于支持 AVX2 / BMI2 / FMA 等指令集的宿主机或云实例（Intel Haswell / AMD Excavator·Zen 及更新）。
 - **磁盘空间**：开启 `DEBUG_INFO`（默认，BTF 所需）时编译目录约需 25–35 GB 空闲空间；使用 `--no-debug` 可降至约 10 GB。
-- **ZSTD 模块压缩**：默认通过 `scripts/depmod-zstd-batch.sh` 在 `depmod` 前以单个 `zstd --filelist` 进程一次性批量压缩所有 `.ko` 模块（复用 `ZSTD_CCtx` 避免重复初始化大哈希表，且不影响 `vmlinux` 压缩）。当 `clog`/`hlog`/`slog`/`ldmHashLog` 设为 `30` 时，单进程压缩仍需较高内存；若在低内存环境遇到 OOM，可通过仓库 Variables 或环境变量覆盖 `MODULE_ZSTD_FLAGS`。
+- **ZSTD 模块压缩**：默认通过 `scripts/depmod-zstd-batch.sh` 在 `depmod` 前以单个 `zstd --filelist` 进程批量压缩所有 `.ko` 模块（默认参数 `--ultra -22 -T0`，与内核镜像压缩级别一致，且不影响 `vmlinux` 压缩）；如需自定义压缩参数，可通过仓库 Variables 或环境变量覆盖 `MODULE_ZSTD_FLAGS`。
 
 ## GitHub Actions + GitHub Pages 轻量 APT 仓库
 
