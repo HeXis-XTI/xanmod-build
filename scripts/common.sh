@@ -26,11 +26,35 @@ die() {
 
 load_config() {
   local cfg="${CONFIG_FILE:-${ROOT_DIR}/config.env}"
+  if [[ -n "${VARIANT:-}" ]]; then
+    local variant_file="${ROOT_DIR}/variants/${VARIANT}.env"
+    if [[ -f "${variant_file}" ]]; then
+      # shellcheck disable=SC1090
+      source "${variant_file}"
+    else
+      die "未找到变体配置文件: ${variant_file}"
+    fi
+  fi
+
   if [[ -f "$cfg" ]]; then
     # shellcheck disable=SC1090
     source "$cfg"
   else
     die "未找到配置文件: $cfg"
+  fi
+
+  if [[ -z "${TOOLCHAIN:-}" ]]; then
+    if [[ "${USE_LLVM:-1}" == "1" ]]; then
+      TOOLCHAIN="llvm"
+    else
+      TOOLCHAIN="gcc"
+    fi
+  fi
+  export TOOLCHAIN
+
+  if [[ "${TOOLCHAIN}" == "icx" ]]; then
+    export ICX_BIN_DIR
+    export PATH="${ICX_BIN_DIR}/compiler:${ICX_BIN_DIR}:${PATH}"
   fi
 
   XANMOD_SRC_DIR="${WORK_DIR}/xanmod-linux"
@@ -60,9 +84,34 @@ resolve_xanmod_branch() {
 }
 
 make_toolchain_args() {
-  if [[ "${USE_LLVM}" == "1" ]]; then
-    printf '%s\n' "LLVM=1" "LLVM_IAS=1"
-  fi
+  case "${TOOLCHAIN}" in
+    llvm)
+      printf '%s\n' "LLVM=1" "LLVM_IAS=1"
+      ;;
+    icx)
+      local icx_compiler_dir="${ICX_BIN_DIR}/compiler"
+      export ICX_BIN_DIR
+      printf '%s\n' \
+        "LLVM=1" \
+        "LLVM_IAS=1" \
+        "CC=${ROOT_DIR}/scripts/icx-wrapper.sh" \
+        "LD=${icx_compiler_dir}/ld.lld" \
+        "AR=${icx_compiler_dir}/llvm-ar" \
+        "NM=${icx_compiler_dir}/llvm-nm" \
+        "OBJCOPY=${icx_compiler_dir}/llvm-objcopy" \
+        "OBJDUMP=objdump" \
+        "READELF=readelf" \
+        "STRIP=strip" \
+        "HOSTCC=gcc" \
+        "HOSTCXX=g++" \
+        "HOSTLDFLAGS=-fuse-ld=bfd"
+      ;;
+    gcc)
+      ;;
+    *)
+      die "无效的 TOOLCHAIN: ${TOOLCHAIN}（可选: llvm | gcc | icx）"
+      ;;
+  esac
 }
 
 check_x86_64_host() {

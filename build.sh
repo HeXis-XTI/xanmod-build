@@ -22,8 +22,12 @@ usage() {
   --branch <branch>        指定 XanMod 分支（默认: auto，自动解析最新主线；如 7.3 / 6.18 / 6.18-rt）
   --debian-branch <branch> 指定 Debian 内核配置分支（默认: debian/latest，如 debian/trixie）
   --localversion <str>     自定义 LOCALVERSION 后缀（默认: -cloud-x64v3）
+  --variant <name>         使用 variants/<name>.env 预设变体（如 icx-ivb-srf-lto）
   --llvm                   使用 LLVM/Clang 工具链构建（默认，与 XanMod 官方一致）
+  --icx                    使用 Intel oneAPI icx 工具链构建
   --gcc                    使用 GCC 工具链构建
+  --lto <mode>             设置 LTO 模式: none | thin | full（默认: none）
+  --kcflags <flags>        追加传给内核编译的 KCFLAGS（如 "-xIVYBRIDGE -mtune=sierraforest"）
   --no-debug               禁用 DEBUG_INFO 与 BTF（更快、更小，但会禁用依赖 BTF 的特性如 sched_ext）
   --skip-dbg               保留 BTF 编译，但不将 linux-image-*-dbg_*.deb 移入输出目录
   --jobs <N>               并行编译线程数（默认: nproc）
@@ -71,13 +75,34 @@ while [[ $# -gt 0 ]]; do
       export LOCALVERSION="$2"
       shift 2
       ;;
+    --variant)
+      [[ $# -ge 2 ]] || die "--variant 需要一个参数"
+      export VARIANT="$2"
+      shift 2
+      ;;
     --llvm)
+      export TOOLCHAIN="llvm"
       export USE_LLVM=1
       shift
       ;;
+    --icx)
+      export TOOLCHAIN="icx"
+      shift
+      ;;
     --gcc)
+      export TOOLCHAIN="gcc"
       export USE_LLVM=0
       shift
+      ;;
+    --lto)
+      [[ $# -ge 2 ]] || die "--lto 需要一个参数"
+      export LTO_MODE="$2"
+      shift 2
+      ;;
+    --kcflags)
+      [[ $# -ge 2 ]] || die "--kcflags 需要一个参数"
+      export EXTRA_KCFLAGS="$2"
+      shift 2
       ;;
     --no-debug)
       export DISABLE_DEBUG_INFO=1

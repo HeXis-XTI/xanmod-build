@@ -1,4 +1,4 @@
-name: Build & Publish XanMod Cloud v3 APT Repo
+name: Build & Publish XanMod Cloud APT Repo
 
 on:
   schedule:
@@ -6,6 +6,15 @@ on:
     - cron: '0 4 * * *'
   workflow_dispatch:
     inputs:
+      variant:
+        description: '构建变体（all=全部变体并行构建，default=基线 x64v3，icx-ivb-srf-lto=icx Full LTO 激进版）'
+        type: choice
+        required: false
+        default: 'all'
+        options:
+          - all
+          - default
+          - icx-ivb-srf-lto
       xanmod_branch:
         description: 'XanMod 分支（auto 自动解析最新主线，或如 7.3 / 6.18）'
         required: false
@@ -20,7 +29,7 @@ on:
         required: false
         default: false
       disable_debug_info:
-        description: '禁用 DEBUG_INFO 与 BTF（加速编译并大幅降低磁盘占用）'
+        description: '禁用 DEBUG_INFO 与 BTF（加速编译并大幅降低磁盘占用；Full LTO 变体始终禁用）'
         type: boolean
         required: false
         default: true
@@ -33,7 +42,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: xanmod-cloud-v3-build
+  group: xanmod-cloud-build
   cancel-in-progress: false
 
 jobs:
@@ -43,6 +52,7 @@ jobs:
       should_build: ${{ steps.check.outputs.should_build }}
       branch: ${{ steps.check.outputs.branch }}
       commit: ${{ steps.check.outputs.commit }}
+      variants: ${{ steps.check.outputs.variants }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -51,6 +61,7 @@ jobs:
         id: check
         env:
           INPUT_BRANCH: ${{ inputs.xanmod_branch || 'auto' }}
+          INPUT_VARIANT: ${{ inputs.variant || 'all' }}
           FORCE_BUILD: ${{ inputs.force_build || 'false' }}
         run: |
           set -euo pipefail
@@ -64,6 +75,12 @@ jobs:
           COMMIT="$(git ls-remote "${XANMOD_REPO}" "refs/heads/${BRANCH}" | awk '{print $1; exit}')"
           [[ -n "${COMMIT}" ]] || { echo "无法解析分支 ${BRANCH} 的 commit"; exit 1; }
 
+          if [[ "${INPUT_VARIANT}" == "all" ]]; then
+            VARIANTS_JSON='["default","icx-ivb-srf-lto"]'
+          else
+            VARIANTS_JSON="[\"${INPUT_VARIANT}\"]"
+          fi
+
           LAST_COMMIT=""
           if git fetch origin gh-pages --depth=1 2>/dev/null; then
             LAST_COMMIT="$(git show origin/gh-pages:.last-built-commit 2>/dev/null || true)"
@@ -71,32 +88,44 @@ jobs:
 
           echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
           echo "commit=${COMMIT}" >> "$GITHUB_OUTPUT"
+          echo "variants=${VARIANTS_JSON}" >> "$GITHUB_OUTPUT"
           if [[ "${FORCE_BUILD}" == "true" || "${COMMIT}" != "${LAST_COMMIT}" ]]; then
             echo "should_build=true" >> "$GITHUB_OUTPUT"
-            echo "需要构建: branch=${BRANCH}, upstream=${COMMIT}, last=${LAST_COMMIT:-none}"
+            echo "需要构建: branch=${BRANCH}, upstream=${COMMIT}, last=${LAST_COMMIT:-none}, variants=${VARIANTS_JSON}"
           else
             echo "should_build=false" >> "$GITHUB_OUTPUT"
             echo "上游无变更，跳过构建: branch=${BRANCH}, commit=${COMMIT}"
           fi
 
-  build-and-publish:
+  build:
     needs: check-upstream
     if: needs.check-upstream.outputs.should_build == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJson(needs.check-upstream.outputs.variants) }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install build & APT repo dependencies
-        run: |
-          ./build.sh --step deps
-          sudo apt-get install -y --no-install-recommends apt-utils gnupg
-
-      - name: Fetch, configure and build XanMod Cloud x64v3
+      - name: Install build dependencies
         env:
+          BUILD_VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          if [[ "${BUILD_VARIANT}" == "default" ]]; then
+            ./build.sh --step deps
+          else
+            ./build.sh --variant "${BUILD_VARIANT}" --step deps
+          fi
+
+      - name: Fetch, configure and build (${{ matrix.variant }})
+        env:
+          BUILD_VARIANT: ${{ matrix.variant }}
           XANMOD_BRANCH: ${{ needs.check-upstream.outputs.branch }}
           DEBIAN_LINUX_BRANCH: ${{ inputs.debian_branch || 'debian/latest' }}
-          DISABLE_DEBUG_INFO: ${{ github.event_name == 'workflow_dispatch' && inputs.disable_debug_info == false && '0' || '1' }}
+          DISABLE_DEBUG_INFO: ${{ github.event_name == 'workflow_dispatch' && inputs.disable_debug_info == false && matrix.variant == 'default' && '0' || '1' }}
           SKIP_DBG_PACKAGE: '1'
           MODULE_ZSTD_FLAGS: ${{ inputs.module_zstd_flags || vars.MODULE_ZSTD_FLAGS || '' }}
         run: |
@@ -105,11 +134,15 @@ jobs:
           if [[ -z "${MODULE_ZSTD_FLAGS}" ]]; then
             unset MODULE_ZSTD_FLAGS
           fi
-          ./build.sh --step fetch
-          ./build.sh --step configure
-          ./build.sh --step build --skip-dbg
+          VARIANT_ARGS=()
+          if [[ "${BUILD_VARIANT}" != "default" ]]; then
+            VARIANT_ARGS=(--variant "${BUILD_VARIANT}")
+          fi
+          ./build.sh "${VARIANT_ARGS[@]}" --step fetch
+          ./build.sh "${VARIANT_ARGS[@]}" --step configure
+          ./build.sh "${VARIANT_ARGS[@]}" --step build --skip-dbg
 
-      - name: Publish GitHub Release
+      - name: Publish GitHub Release (${{ matrix.variant }})
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -120,11 +153,38 @@ jobs:
           TAG="v${kdeb_pkgversion//\~/-}"
           gh release create "${TAG}" \
             out/*.deb out/config-* out/build-manifest.txt out/SHA256SUMS \
-            --title "XanMod Cloud x64v3 ${kernel_release}" \
+            --title "XanMod Cloud ${kernel_release}" \
             --notes-file out/build-manifest.txt || \
           gh release upload "${TAG}" \
             out/*.deb out/config-* out/build-manifest.txt out/SHA256SUMS \
             --clobber
+
+      - name: Upload built .deb artifacts for APT repo
+        uses: actions/upload-artifact@v4
+        with:
+          name: debs-${{ matrix.variant }}
+          path: out/*.deb
+          retention-days: 1
+
+  publish-apt:
+    needs: [check-upstream, build]
+    if: needs.check-upstream.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install APT repo tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apt-utils gnupg
+
+      - name: Download all variant .deb artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: collected-debs
+          pattern: debs-*
+          merge-multiple: true
 
       - name: Checkout gh-pages branch
         run: |
@@ -153,7 +213,7 @@ jobs:
           fi
           ./scripts/04-update-apt-repo.sh \
             --repo-dir gh-pages-repo \
-            --out-dir out \
+            --out-dir collected-debs \
             --suite stable \
             --keep "${APT_KEEP_VERSIONS}"
           printf '%s\n' "${{ needs.check-upstream.outputs.commit }}" > gh-pages-repo/.last-built-commit

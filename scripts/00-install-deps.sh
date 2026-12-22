@@ -51,18 +51,34 @@ LLVM_PKGS=(
 )
 
 PKGS=("${BASE_PKGS[@]}")
-if [[ "${USE_LLVM}" == "1" ]]; then
+if [[ "${TOOLCHAIN}" == "llvm" ]]; then
   PKGS+=("${LLVM_PKGS[@]}")
+elif [[ "${TOOLCHAIN}" == "icx" ]]; then
+  PKGS+=(curl gnupg)
 fi
 
 if [[ "${CHECK_ONLY}" == "1" ]]; then
-  log_info "检查必需命令（USE_LLVM=${USE_LLVM}）..."
+  log_info "检查必需命令（TOOLCHAIN=${TOOLCHAIN}）..."
   REQ_CMDS=(git make bc bison flex dpkg-buildpackage perl python3 rsync xz zstd)
-  if [[ "${USE_LLVM}" == "1" ]]; then
-    REQ_CMDS+=(clang ld.lld llvm-ar llvm-nm llvm-objcopy)
-  else
-    REQ_CMDS+=(gcc ld)
-  fi
+  case "${TOOLCHAIN}" in
+    llvm)
+      REQ_CMDS+=(clang ld.lld llvm-ar llvm-nm llvm-objcopy)
+      ;;
+    icx)
+      REQ_CMDS+=(gcc g++ objdump readelf strip)
+      for icx_tool in \
+        "${ICX_BIN_DIR}/icx" \
+        "${ICX_BIN_DIR}/compiler/ld.lld" \
+        "${ICX_BIN_DIR}/compiler/llvm-ar" \
+        "${ICX_BIN_DIR}/compiler/llvm-nm" \
+        "${ICX_BIN_DIR}/compiler/llvm-objcopy"; do
+        [[ -x "${icx_tool}" ]] || die "缺少 Intel oneAPI 工具: ${icx_tool}（可运行 scripts/00-install-deps.sh 安装）"
+      done
+      ;;
+    gcc)
+      REQ_CMDS+=(gcc ld)
+      ;;
+  esac
   if [[ "${DISABLE_DEBUG_INFO}" != "1" ]]; then
     REQ_CMDS+=(pahole)
   fi
@@ -81,4 +97,22 @@ fi
 log_info "安装构建依赖包: ${PKGS[*]}"
 ${SUDO} env DEBIAN_FRONTEND=noninteractive apt-get update
 ${SUDO} env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${PKGS[@]}"
+
+if [[ "${TOOLCHAIN}" == "icx" ]]; then
+  if [[ -x "${ICX_BIN_DIR}/icx" ]]; then
+    log_info "已检测到 Intel oneAPI icx: ${ICX_BIN_DIR}/icx，跳过重复安装"
+  else
+    log_info "配置 Intel oneAPI APT 源并安装 intel-oneapi-compiler-dpcpp-cpp..."
+    ${SUDO} mkdir -p /usr/share/keyrings
+    curl -fsSL https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB \
+      | ${SUDO} gpg --dearmor --yes -o /usr/share/keyrings/oneapi-archive-keyring.gpg
+    echo "deb [signed-by=/usr/share/keyrings/oneapi-archive-keyring.gpg] https://apt.repos.intel.com/oneapi all main" \
+      | ${SUDO} tee /etc/apt/sources.list.d/oneAPI.list >/dev/null
+    ${SUDO} env DEBIAN_FRONTEND=noninteractive apt-get update \
+      -o Dir::Etc::sourcelist="sources.list.d/oneAPI.list" \
+      -o Dir::Etc::sourceparts="-" \
+      -o APT::Get::List-Cleanup="0"
+    ${SUDO} env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends intel-oneapi-compiler-dpcpp-cpp
+  fi
+fi
 log_info "依赖安装完成"

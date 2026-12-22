@@ -7,17 +7,20 @@
 ```text
 .
 ├── .github/workflows/
-│   └── build-and-publish.yml   # GitHub Actions 定时检查、编译并发布到 Releases + gh-pages APT 仓库
-├── build.sh                    # 一键构建主入口（支持分阶段执行与命令行覆盖）
-├── config.env                  # 默认构建配置（含 ZSTD 模块压缩参数）
+│   └── build-and-publish.yml   # GitHub Actions 定时检查、多变体并行编译并发布到 Releases + gh-pages APT 仓库
+├── variants/
+│   └── icx-ivb-srf-lto.env     # 激进优化变体（Intel oneAPI icx + Full LTO + -xIVYBRIDGE -mtune=sierraforest）
+├── build.sh                    # 一键构建主入口（支持多变体、分阶段执行与命令行覆盖）
+├── config.env                  # 默认基线构建配置（x86-64-v3 + LLVM/Clang）
 ├── scripts/
 │   ├── common.sh               # 公共日志、分支解析与工具链辅助函数
-│   ├── 00-install-deps.sh      # 安装/检查 Debian/Ubuntu 构建依赖
+│   ├── 00-install-deps.sh      # 安装/检查构建依赖（含 Intel oneAPI icx）
 │   ├── 01-fetch-sources.sh     # 浅克隆最新 XanMod 源码 + 稀疏克隆 Debian debian/config
-│   ├── 02-configure.sh         # 合并配置、强制 x86-64-v3、启用 ZSTD 模块压缩并校验
+│   ├── 02-configure.sh         # 合并配置、设置 x86-64 等级/LTO/ZSTD 模块压缩并校验
 │   ├── 03-build.sh             # 使用 bindeb-pkg 编译打包并输出校验清单
-│   ├── 04-update-apt-repo.sh   # 生成/更新静态 APT 仓库索引与 GPG 签名
-│   └── depmod-zstd-batch.sh    # depmod 阶段单进程 --filelist 批量压缩 .ko 模块的包装脚本
+│   ├── 04-update-apt-repo.sh   # 生成/更新静态 APT 仓库索引与 GPG 签名（按变体分组保留历史）
+│   ├── depmod-zstd-batch.sh    # depmod 阶段单进程 --filelist 批量压缩 .ko 模块的包装脚本
+│   └── icx-wrapper.sh          # Kbuild icx 包装脚本（--version 附加 [clang] 标识）
 └── README.md
 ```
 
@@ -43,6 +46,9 @@
 常用变体示例：
 
 ```bash
+# 使用 Intel oneAPI icx + Full LTO 激进优化变体（-xIVYBRIDGE -mtune=sierraforest）
+./build.sh --variant icx-ivb-srf-lto --install-deps
+
 # 指定 XanMod LTS 分支与 Debian trixie 配置，且跳过 -dbg 包输出
 ./build.sh --branch 6.18 --debian-branch debian/trixie --skip-dbg
 

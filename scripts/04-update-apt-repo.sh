@@ -78,13 +78,31 @@ done
 [[ "${COPIED}" -gt 0 ]] || die "没有可发布到 APT 仓库的 .deb 文件"
 log_info "已复制 ${COPIED} 个 .deb 到 ${POOL_DIR}"
 
-# 按包类型前缀（linux-image / linux-headers / linux-libc-dev）裁剪旧版本，控制仓库体积
+# 按包类型与变体后缀分组裁剪旧版本，避免多变体共存时互相误删，同时控制仓库体积
 if [[ "${KEEP_VERSIONS}" =~ ^[0-9]+$ && "${KEEP_VERSIONS}" -gt 0 ]]; then
-  for prefix in "linux-image-" "linux-headers-" "linux-libc-dev_"; do
-    mapfile -t matched < <(find "${POOL_DIR}" -maxdepth 1 -type f -name "${prefix}*.deb" -printf '%T@ %p\n' | sort -rn | awk '{print $2}')
+  declare -A GROUP_FILES=()
+  while IFS= read -r file_path; do
+    [[ -n "${file_path}" ]] || continue
+    base="$(basename "${file_path}")"
+    if [[ "${base}" == linux-libc-dev_* ]]; then
+      group="linux-libc-dev"
+    elif [[ "${base}" =~ ^(linux-image|linux-headers)-[0-9]+\.[0-9]+(\.[0-9]+)?(-[^_]+)_ ]]; then
+      pkg_kind="${BASH_REMATCH[1]}"
+      variant_suffix="${BASH_REMATCH[3]}"
+      # 去掉末尾的 -xanmodN 修订号，确保同一变体的 xanmod1/xanmod2 归入同一分组滚动裁剪
+      variant_suffix="$(printf '%s' "${variant_suffix}" | sed -E 's/-xanmod[0-9]+$//')"
+      group="${pkg_kind}${variant_suffix}"
+    else
+      continue
+    fi
+    GROUP_FILES["${group}"]+="${file_path}"$'\n'
+  done < <(find "${POOL_DIR}" -maxdepth 1 -type f -name '*.deb' | sort -Vr)
+
+  for group in "${!GROUP_FILES[@]}"; do
+    mapfile -t matched < <(printf '%s' "${GROUP_FILES[${group}]}" | sed '/^$/d')
     if [[ "${#matched[@]}" -gt "${KEEP_VERSIONS}" ]]; then
       for old in "${matched[@]:${KEEP_VERSIONS}}"; do
-        log_info "清理旧版本包: $(basename "$old")"
+        log_info "清理旧版本包 [${group}]: $(basename "$old")"
         rm -f "$old"
       done
     fi
