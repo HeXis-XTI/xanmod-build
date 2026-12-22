@@ -1,15 +1,49 @@
 #!/usr/bin/env bash
 # Kbuild Intel oneAPI icx 包装脚本：
-# 仅在 --version 探测时于首行附加 "[clang]" 标识，使内核 Makefile 正确识别并
-# include scripts/Makefile.clang（启用 -fintegrated-as 等规则）；其余调用直接 exec 原生 icx。
+# 1. --version 探测时于首行附加 "[clang]"，使内核 Makefile 加载 scripts/Makefile.clang；
+# 2. 遇到 -m32 / -m16（如 vdso32、realmode、boot）时自动转发给 oneAPI 同目录自带的
+#    compiler/clang，并过滤 icx 专属微架构/诊断选项（保留 -x <lang> 语言参数）；
+# 3. 64 位调用 icx 时将 -mfunction-return=thunk-extern 重写为 -Xclang 形式，使
+#    MITIGATION_RETHUNK 在普通与 Full LTO 编译下均真正生效且无 #10430 警告。
 
 set -euo pipefail
 
-ICX_BIN="${ICX_BIN_DIR:-/opt/intel/oneapi/compiler/latest/bin}/icx"
+BIN_DIR="${ICX_BIN_DIR:-/opt/intel/oneapi/compiler/latest/bin}"
+ICX_BIN="${BIN_DIR}/icx"
+CLANG_BIN="${BIN_DIR}/compiler/clang"
 
 if [[ "${#}" -eq 1 && "$1" == "--version" ]]; then
   "${ICX_BIN}" --version | awk 'NR==1 {print $0 " [clang]"; next} {print}'
   exit 0
 fi
 
-exec "${ICX_BIN}" "$@"
+use_clang32=0
+for arg in "$@"; do
+  if [[ "$arg" == "-m32" || "$arg" == "-m16" ]]; then
+    use_clang32=1
+    break
+  fi
+done
+
+if [[ "${use_clang32}" -eq 1 ]]; then
+  filtered_args=()
+  for arg in "$@"; do
+    # 仅过滤 icx 专属的 -x<ARCH>（如 -xIVYBRIDGE）与 -diag-disable=*，不误伤 "-x assembler-with-cpp"
+    if [[ "$arg" =~ ^-x[A-Z] || "$arg" == -diag-disable=* ]]; then
+      continue
+    fi
+    filtered_args+=("$arg")
+  done
+  exec "${CLANG_BIN}" "${filtered_args[@]}"
+fi
+
+icx_args=()
+for arg in "$@"; do
+  if [[ "$arg" == "-mfunction-return=thunk-extern" ]]; then
+    icx_args+=(-Xclang -mfunction-return=thunk-extern)
+  else
+    icx_args+=("$arg")
+  fi
+done
+
+exec "${ICX_BIN}" "${icx_args[@]}"
