@@ -7,14 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       variant:
-        description: '构建变体（all=全部变体并行构建，default=基线 x64v3，icx-ivb-srf-lto=icx Full LTO 激进版）'
+        description: '构建变体（all=全部变体并行构建，default=基线 x64v3，ivb-srf=icx Full LTO 激进版）'
         type: choice
         required: false
         default: 'all'
         options:
           - all
           - default
-          - icx-ivb-srf-lto
+          - ivb-srf
       xanmod_branch:
         description: 'XanMod 分支（auto 自动解析最新主线，或如 7.3 / 6.18）'
         required: false
@@ -215,12 +215,17 @@ jobs:
           APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
           APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
           APT_KEEP_VERSIONS: ${{ vars.APT_KEEP_VERSIONS || '1' }}
+          INPUT_VARIANT: ${{ inputs.variant || 'all' }}
         run: |
           set -euo pipefail
           if [[ -n "${APT_GPG_PRIVATE_KEY}" ]]; then
             printf '%s\n' "${APT_GPG_PRIVATE_KEY}" | gpg --batch --import
             KEY_ID="$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')"
             export APT_GPG_KEY_ID="${KEY_ID}"
+          fi
+          # 全量变体发布且仅保留最新 1 版时，先清空 pool/main 以自动移除已重命名或退役的旧变体包
+          if [[ "${INPUT_VARIANT}" == "all" && "${APT_KEEP_VERSIONS}" == "1" ]]; then
+            rm -f gh-pages-repo/pool/main/*.deb
           fi
           ./scripts/04-update-apt-repo.sh \
             --repo-dir gh-pages-repo \

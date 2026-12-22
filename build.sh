@@ -22,7 +22,7 @@ usage() {
   --branch <branch>        指定 XanMod 分支（默认: auto，自动解析最新主线；如 7.3 / 6.18 / 6.18-rt）
   --debian-branch <branch> 指定 Debian 内核配置分支（默认: debian/latest，如 debian/trixie）
   --localversion <str>     自定义 LOCALVERSION 后缀（默认: -cloud-x64v3）
-  --variant <name>         使用 variants/<name>.env 预设变体（如 icx-ivb-srf-lto）
+  --variant <name>         使用 variants/<name>.env 预设变体（如 ivb-srf）
   --llvm                   使用 LLVM/Clang 工具链构建（默认，与 XanMod 官方一致）
   --icx                    使用 Intel oneAPI icx 工具链构建
   --gcc                    使用 GCC 工具链构建

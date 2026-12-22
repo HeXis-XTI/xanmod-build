@@ -9,7 +9,7 @@
 ├── .github/workflows/
 │   └── build-and-publish.yml   # GitHub Actions 定时检查、多变体并行编译并发布到 Releases + gh-pages APT 仓库
 ├── variants/
-│   └── icx-ivb-srf-lto.env     # 激进优化变体（Intel oneAPI icx + Full LTO + -xIVYBRIDGE -mtune=sierraforest）
+│   └── ivb-srf.env             # 激进优化变体（Intel oneAPI icx + Full LTO + -xIVYBRIDGE -mtune=sierraforest）
 ├── build.sh                    # 一键构建主入口（支持多变体、分阶段执行与命令行覆盖）
 ├── config.env                  # 默认基线构建配置（x86-64-v3 + LLVM/Clang）
 ├── scripts/
@@ -47,7 +47,7 @@
 
 ```bash
 # 使用 Intel oneAPI icx + Full LTO 激进优化变体（-xIVYBRIDGE -mtune=sierraforest）
-./build.sh --variant icx-ivb-srf-lto --install-deps
+./build.sh --variant ivb-srf --install-deps
 
 # 指定 XanMod LTS 分支与 Debian trixie 配置，且跳过 -dbg 包输出
 ./build.sh --branch 6.18 --debian-branch debian/trixie --skip-dbg
@@ -103,7 +103,7 @@ sudo dpkg -i out/linux-image-*_amd64.deb out/linux-headers-*_amd64.deb
 curl -fsSL https://<USER>.github.io/<REPO>/archive.key | sudo gpg --dearmor -o /etc/apt/keyrings/xanmod-cloud.gpg
 echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/xanmod-cloud.gpg] https://<USER>.github.io/<REPO> stable main" | sudo tee /etc/apt/sources.list.d/xanmod-cloud.list
 sudo apt update
-# 安装默认 x64v3 基线变体元包（或改用 linux-image-xanmod-cloud-icx-srf）
+# 安装默认 x64v3 基线变体元包（或改用 linux-image-xanmod-ivb-srf）
 sudo apt install linux-image-xanmod-cloud-x64v3
 ```
 
