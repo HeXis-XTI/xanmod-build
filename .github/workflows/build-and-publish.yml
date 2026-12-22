@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       variant:
-        description: '构建变体（all=全部变体并行构建，default=基线 x64v3，ivb-srf=icx Full LTO 激进版）'
+        description: '构建变体（all=全部变体并行构建，default=基线 x64v3，ivb-srf/skl-clx=icx Full LTO 激进版）'
         type: choice
         required: false
         default: 'all'
@@ -15,6 +15,7 @@ on:
           - all
           - default
           - ivb-srf
+          - skl-clx
       xanmod_branch:
         description: 'XanMod 分支（auto 自动解析最新主线，或如 7.3 / 6.18）'
         required: false

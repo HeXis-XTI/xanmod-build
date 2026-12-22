@@ -9,7 +9,8 @@
 ├── .github/workflows/
 │   └── build-and-publish.yml   # GitHub Actions 定时检查、多变体并行编译并发布到 Releases + gh-pages APT 仓库
 ├── variants/
-│   └── ivb-srf.env             # 激进优化变体（Intel oneAPI icx + Full LTO + -xIVYBRIDGE -mtune=sierraforest）
+│   ├── ivb-srf.env             # 激进优化变体（Intel oneAPI icx + Full LTO + -xIVYBRIDGE -mtune=sierraforest）
+│   └── skl-clx.env             # 激进优化变体（Intel oneAPI icx + Full LTO + -xSKYLAKE -mtune=cascadelake）
 ├── build.sh                    # 一键构建主入口（支持多变体、分阶段执行与命令行覆盖）
 ├── config.env                  # 默认基线构建配置（x86-64-v3 + LLVM/Clang）
 ├── scripts/
