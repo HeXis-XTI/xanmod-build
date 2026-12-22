@@ -38,6 +38,7 @@ log_info "应用 x86-64-v${X86_64_VERSION} 与打包相关 Kconfig 选项..."
   --set-val X86_64_VERSION "${X86_64_VERSION}" \
   --set-str LOCALVERSION "${LOCALVERSION}" \
   --disable LOCALVERSION_AUTO \
+  --disable IKHEADERS \
   --set-str SYSTEM_TRUSTED_KEYS "" \
   --set-str SYSTEM_REVOCATION_KEYS ""
 
