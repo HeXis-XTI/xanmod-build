@@ -51,6 +51,9 @@ done
 [[ -d "${OUT_DIR}" ]] || die "未找到产物目录: ${OUT_DIR}"
 require_cmd apt-ftparchive gzip dpkg-deb
 
+mkdir -p "${REPO_DIR}"
+REPO_DIR="$(cd "${REPO_DIR}" && pwd)"
+
 POOL_DIR="${REPO_DIR}/pool/main"
 DIST_DIR="${REPO_DIR}/dists/${SUITE}"
 BIN_DIR="${DIST_DIR}/main/binary-amd64"
@@ -94,6 +97,10 @@ log_info "生成 APT Packages 与 Release 索引..."
   apt-ftparchive packages pool/main > "${BIN_DIR}/Packages"
   gzip -9c "${BIN_DIR}/Packages" > "${BIN_DIR}/Packages.gz"
 
+  # 先清理旧 Release 及其签名，并写入临时文件再移动，避免 apt-ftparchive 将 Release 自身纳入校验列表
+  rm -f "${DIST_DIR}/Release" "${DIST_DIR}/Release.gpg" "${DIST_DIR}/InRelease"
+  RELEASE_TMP="$(mktemp "${REPO_DIR}/.Release.XXXXXX")"
+  trap 'rm -f "${RELEASE_TMP}"' EXIT
   apt-ftparchive \
     -o "APT::FTPArchive::Release::Origin=${ORIGIN}" \
     -o "APT::FTPArchive::Release::Label=${LABEL}" \
@@ -102,7 +109,9 @@ log_info "生成 APT Packages 与 Release 索引..."
     -o "APT::FTPArchive::Release::Architectures=amd64" \
     -o "APT::FTPArchive::Release::Components=main" \
     -o "APT::FTPArchive::Release::Description=XanMod Linux Cloud x86-64-v3 APT Repository" \
-    release "${DIST_DIR}" > "${DIST_DIR}/Release"
+    release "${DIST_DIR}" > "${RELEASE_TMP}"
+  mv -f "${RELEASE_TMP}" "${DIST_DIR}/Release"
+  trap - EXIT
 )
 
 if [[ -n "${APT_GPG_KEY_ID:-}" ]]; then
