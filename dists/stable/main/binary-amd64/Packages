@@ -1,0 +1,111 @@
+Package: linux-image-7.3.11-cloud-x64v3-xanmod1
+Architecture: amd64
+Version: 7.3.11-cloud-x64v3-xanmod1-1~20261225.g519d720
+Priority: optional
+Section: kernel
+Source: linux-upstream
+Maintainer: XanMod Cloud Builder <builder@localhost>
+Installed-Size: 35222
+Filename: pool/main/linux-image-7.3.11-cloud-x64v3-xanmod1_7.3.11-cloud-x64v3-xanmod1-1~20261225.g519d720_amd64.deb
+Size: 33536944
+MD5sum: 04ff9bd39c3ad49c49300223cf4d2307
+SHA1: 710aff087b9015ef2808fea477c66a771417128e
+SHA256: 09a9dea69dbc86fc632791ef4c2a3cc73ca6bddb1b7277d37e7cfabbec9c5989
+SHA512: fbd2ae28e75932cac92d2f7bd044dd9eb660805f2117c57ba07890298dbacbc5574ed08429ed5adb9d74128f9b9ff46b768af9fb461f691583d882a81c0102a2
+Homepage: https://www.kernel.org/
+Description: Linux kernel, version 7.3.11-cloud-x64v3-xanmod1
+ This package contains the Linux kernel, modules and corresponding other
+ files, version: 7.3.11-cloud-x64v3-xanmod1.
+
+Package: linux-image-7.3.11-ivb-srf-xanmod1
+Architecture: amd64
+Version: 7.3.11-ivb-srf-xanmod1-1~20261225.g519d720
+Priority: optional
+Section: kernel
+Source: linux-upstream
+Maintainer: XanMod Cloud Builder <builder@localhost>
+Installed-Size: 38139
+Filename: pool/main/linux-image-7.3.11-ivb-srf-xanmod1_7.3.11-ivb-srf-xanmod1-1~20261225.g519d720_amd64.deb
+Size: 36484076
+MD5sum: 0636da28ae61614c818ac9f5ce3e535a
+SHA1: 5be432be98a0283179527c985d22233f8ca9da10
+SHA256: e2e9c873ef0faa91a9e1e20769675952e9b7c36322d56dbdb81f2e6270d25781
+SHA512: 6f7ea82aa1d88387d24452d4f740489a624c5117b88c26ffaa9eedb3504ed2d4982c6f099b8c0750717e143cefb13ac92fe5d853743da0fdc7df2ff13f69b726
+Homepage: https://www.kernel.org/
+Description: Linux kernel, version 7.3.11-ivb-srf-xanmod1
+ This package contains the Linux kernel, modules and corresponding other
+ files, version: 7.3.11-ivb-srf-xanmod1.
+
+Package: linux-image-7.3.11-skl-clx-xanmod1
+Architecture: amd64
+Version: 7.3.11-skl-clx-xanmod1-1~20261225.g519d720
+Priority: optional
+Section: kernel
+Source: linux-upstream
+Maintainer: XanMod Cloud Builder <builder@localhost>
+Installed-Size: 38437
+Filename: pool/main/linux-image-7.3.11-skl-clx-xanmod1_7.3.11-skl-clx-xanmod1-1~20261225.g519d720_amd64.deb
+Size: 36789496
+MD5sum: af508a9b9d84f65a59d8b8349a02d993
+SHA1: 254e55a640eca5bd31d1a10ecebb37f536507f6d
+SHA256: dc1bc6724e4c080070eb04a6bd071f62a9c1b2259d752e9056be4590749db780
+SHA512: 7e27fb976d1bc1eea2b5c7ce58fb8399d126e7e56a867b2e0e6b47dfd71be964194e99efac832c0f9880122a34d22966fe2c3b54708c87ca24506c04bb7dcbb5
+Homepage: https://www.kernel.org/
+Description: Linux kernel, version 7.3.11-skl-clx-xanmod1
+ This package contains the Linux kernel, modules and corresponding other
+ files, version: 7.3.11-skl-clx-xanmod1.
+
+Package: linux-image-xanmod-cloud-x64v3
+Architecture: amd64
+Version: 7.3.11-cloud-x64v3-xanmod1-1~20261225.g519d720
+Priority: optional
+Section: kernel
+Maintainer: XanMod Cloud Builder <noreply@github.com>
+Depends: linux-image-7.3.11-cloud-x64v3-xanmod1 (= 7.3.11-cloud-x64v3-xanmod1-1~20261225.g519d720)
+Filename: pool/main/linux-image-xanmod-cloud-x64v3_7.3.11-cloud-x64v3-xanmod1-1~20261225.g519d720_amd64.deb
+Size: 686
+MD5sum: 76f2a047dbfea40d6ce122fa5e07b469
+SHA1: b1af348f6ceb24a6402cce8f1632ddd57b4b6e01
+SHA256: 71d643d2fe5fa09b4a3998b100f704c918b9f69599235eec4e7482e51dee458a
+SHA512: 69f8b44f61e96e2620e3033ac213ef93405836eb83446c669c08574236fd833698c72e2ab222906718475eb9e33614dd1926a35df2714fc3e47c819ef9be103f
+Description: XanMod Linux kernel meta-package (cloud-x64v3)
+ This meta-package always depends on the latest XanMod Linux kernel image
+ for the cloud-x64v3 variant, enabling seamless apt upgrade and
+ automatic cleanup of older kernels via apt autoremove.
+
+Package: linux-image-xanmod-ivb-srf
+Architecture: amd64
+Version: 7.3.11-ivb-srf-xanmod1-1~20261225.g519d720
+Priority: optional
+Section: kernel
+Maintainer: XanMod Cloud Builder <noreply@github.com>
+Depends: linux-image-7.3.11-ivb-srf-xanmod1 (= 7.3.11-ivb-srf-xanmod1-1~20261225.g519d720)
+Filename: pool/main/linux-image-xanmod-ivb-srf_7.3.11-ivb-srf-xanmod1-1~20261225.g519d720_amd64.deb
+Size: 682
+MD5sum: 49c6d008baaa2ba5299dd58cc856def1
+SHA1: 54e3715787c678da689e73f4aa261da2fe83dfa2
+SHA256: eeac6c46d3d924e75a39217814ab8a4741bb8a27fae157b516836e18eaf6d60a
+SHA512: 8bd6e7702e885f4af70410cf683403f7aced910ae518836892b57d76055bd8ac86faa7c7f9c6c555d56df6a6b4c27eed1eb7d0ce92ba415d55d5441c4388ed61
+Description: XanMod Linux kernel meta-package (ivb-srf)
+ This meta-package always depends on the latest XanMod Linux kernel image
+ for the ivb-srf variant, enabling seamless apt upgrade and
+ automatic cleanup of older kernels via apt autoremove.
+
+Package: linux-image-xanmod-skl-clx
+Architecture: amd64
+Version: 7.3.11-skl-clx-xanmod1-1~20261225.g519d720
+Priority: optional
+Section: kernel
+Maintainer: XanMod Cloud Builder <noreply@github.com>
+Depends: linux-image-7.3.11-skl-clx-xanmod1 (= 7.3.11-skl-clx-xanmod1-1~20261225.g519d720)
+Filename: pool/main/linux-image-xanmod-skl-clx_7.3.11-skl-clx-xanmod1-1~20261225.g519d720_amd64.deb
+Size: 682
+MD5sum: 29b5bd2dcaf4ee6e1ab4a11e73446b50
+SHA1: 85562e599aa52d0cd2e0b79c40845255f317a0ee
+SHA256: fa75b3ff069b5e80206e14e1200a8cfa825a2489aa4ed9d492ccd04d83ecea30
+SHA512: 9828c2a0f2ae3a48d5fcdf3e149c1120c97fda6cf9d696d88e7ffbbe8a066223448174be42a8f5718cd54c744386aaf331ed7dc5a7d7941d31726414acdd395b
+Description: XanMod Linux kernel meta-package (skl-clx)
+ This meta-package always depends on the latest XanMod Linux kernel image
+ for the skl-clx variant, enabling seamless apt upgrade and
+ automatic cleanup of older kernels via apt autoremove.
+

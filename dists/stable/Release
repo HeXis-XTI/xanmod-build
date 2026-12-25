@@ -1,0 +1,20 @@
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Fri, 25 Dec 2026 12:30:28 +0000
+Description: XanMod Linux Cloud APT Repository
+Label: XanMod Cloud
+Origin: XanMod Cloud
+Suite: stable
+MD5Sum:
+ e6727048a067aae8202005e50461dc2b             5516 main/binary-amd64/Packages
+ f853c8b49de7736b6fe02536b9e50624             1764 main/binary-amd64/Packages.gz
+SHA1:
+ ed8d29fcc66112b4776f29d1ff877be3895a5096             5516 main/binary-amd64/Packages
+ 566affb819088b79bb286f4ec0737c9e072e0568             1764 main/binary-amd64/Packages.gz
+SHA256:
+ 21118f20ae82b6edd52ad55cc512d2958cd2ca67de648c388cb828c5874219ef             5516 main/binary-amd64/Packages
+ 4886291de8b5f3fef1feee2623632d5633b84e1bc0b556f9d63299ca36837757             1764 main/binary-amd64/Packages.gz
+SHA512:
+ 5c9b2556859f04a3dbe79b73769ba5c1cedf7661fb1865f3493f26c679b748dfe7e6623fe49151ca2d3bfec12337736f893d923a000d5c5d28fa3e3f4fba37fc             5516 main/binary-amd64/Packages
+ d7e6f1c86f94b66efeba8dc087ca7d7c284bcb9e85eb7c454f7b694cf2ebe64d6a6bdced934cd2d543e3f9990b06c3b95b3034745033e4375152038d142f8595             1764 main/binary-amd64/Packages.gz

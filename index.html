@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>XanMod Cloud</title></head>
+<body>
+<h1>XanMod Cloud</h1>
+<p>Debian Cloud XanMod 内核轻量 APT 仓库（推荐安装变体元包以原生支持 apt upgrade 与 apt autoremove）。</p>
+<p>可用元包: <code>linux-image-xanmod-cloud-x64v3 linux-image-xanmod-ivb-srf linux-image-xanmod-skl-clx</code></p>
+<pre>
+curl -fsSL https://hexis-xti.github.io/xanmod-build/archive.key | sudo gpg --dearmor -o /etc/apt/keyrings/xanmod-cloud.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/xanmod-cloud.gpg] https://hexis-xti.github.io/xanmod-build stable main" | sudo tee /etc/apt/sources.list.d/xanmod-cloud.list
+sudo apt update
+sudo apt install linux-image-xanmod-cloud-x64v3
+</pre>
+</body>
+</html>
